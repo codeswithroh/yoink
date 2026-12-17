@@ -1,0 +1,1 @@
+{"root":["./src/main.tsx","./src/audio/sfx.ts","./src/chain/client.ts","./src/chain/config.ts","./src/chain/decode.ts","./src/chain/idl.ts","./src/chain/userooms.ts","./src/chain/wallet.ts","./src/game/rules.test.ts","./src/game/rules.ts","./src/game/store.ts","./src/pages/dashboard.tsx","./src/pages/landing.tsx","./src/pages/play.tsx","./src/scene/scene.tsx"],"version":"5.9.3"}

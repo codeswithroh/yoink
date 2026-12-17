@@ -6,3 +6,10 @@ dist/
 .vercel
 *.log
 .DS_Store
+web/.shots/
+.gstack/
+
+
+# Local Claude settings and draft video renders
+.claude/settings.local.json
+*.mp4

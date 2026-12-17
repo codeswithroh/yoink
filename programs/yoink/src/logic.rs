@@ -493,6 +493,20 @@ mod tests {
         }
     }
 
+    /// Same vector as the web client's rules.test.ts, so the browser's Verify matches the chain.
+    #[test]
+    fn matches_web_client_vector() {
+        let r = [7u8; 32];
+        let d = deal(&r, 5);
+        assert_eq!(&d.asset[..5], &[2, 3, 6, 4, 6]);
+        assert_eq!(&d.usd[..5], &[3242424, 15515153, 606060, 3030303, 2606060]);
+        assert_eq!((d.grail, d.coal), (1, 2));
+        assert_eq!(&turn_order(&r, 5)[..5], &[2, 0, 1, 4, 3]);
+        let c = commitment(&r, &d.asset, &d.usd, 3, 1);
+        let hex: String = c.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, "614fff55b44278751f0c73a746fb0a03dd705fa028cf1d9144f568f6bca884b5");
+    }
+
     #[test]
     fn pick_locks_the_choice() {
         let mut r = room(3);

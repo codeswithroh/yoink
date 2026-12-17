@@ -1,0 +1,146 @@
+# YOINK
+
+**A gift swap where every gift is a live crypto price.** Open a sealed box or steal someone's gift. Prices move while you decide. Whoever holds the most value at the bell wins, and everyone keeps the tokens they end up with.
+
+**Play:** https://yoink-game-847.netlify.app (no wallet, no install, works on a phone)
+
+Built for Solana Blitz v11 ("Play the Market") on MagicBlock's Private Ephemeral Rollup, VRF, Hydra cranks and on-rollup price oracle. Solana devnet.
+
+---
+
+## For judges: 60-second check
+
+1. Open https://yoink-game-847.netlify.app and press **Play now, no wallet**. A burner wallet is created in your browser and you sit at the first free on-chain table. If nobody joins within 20 s, a bot takes the second seat.
+2. Watch the lobby card: **MagicBlock VRF is dealing the boxes…** That is a real VRF request. The 3D table appears when the callback lands.
+3. Tap a box twice to open it, or tap someone's gift twice to yoink it. Each action is a transaction on the TEE rollup. The **TEE rollup · last tx ↗** chip links to it.
+4. Do nothing for 15 s. The Hydra crank opens a box for you. Nobody's browser sends that transaction.
+5. At the end, the results card shows **✓ Every box re-derived from the published randomness matches the commitment**. Your browser recomputed all boxes from the VRF output and checked them against the hash posted before the first box opened.
+6. Press **Claim gift on Solana**. The game state is committed back to Solana, then real SPL tokens are minted to your burner wallet. The rent is paid by a sponsor wallet, so you never need SOL.
+7. Open **Dashboard** → **Your gifts** to see the tokens in your wallet, with an explorer link.
+
+Want to see the privacy part? Try to read a table's `boxes` account on the rollup with any wallet. It returns `null` while the game runs. See [Privacy](#what-the-tee-is-for).
+
+---
+
+## Why this game
+
+White-elephant gift swaps are a party game most people already know. YOINK adds one thing: each gift is a token amount, not a fixed value, so a $4 BONK can overtake a $6 SOL before the last box opens. *When* you steal matters as much as *what*.
+
+The game only works if the box contents are secret. On a public chain anyone could read the account and know what is in every box. MagicBlock's Private Ephemeral Rollup lets the boxes live in an account that no wallet can read, ours included.
+
+| Rule | Value |
+|---|---|
+| Seats | 2 to 8 |
+| Box value | about $5 per seat: one grail (3 to 4x), one dud, the rest $2 to $6 |
+| Turn | 15 s shot clock (19 s on the first turn) |
+| Yoink | the person you rob goes next and can't take it straight back |
+| Lock | a gift locks after 2 yoinks |
+| Gifts | SOL, BTC, ETH, BONK, WIF, JUP, PENGU, POPCAT, priced from MagicBlock's oracle every slot |
+
+---
+
+## How it uses MagicBlock
+
+| Piece | What it does in YOINK | Where |
+|---|---|---|
+| **Private Ephemeral Rollup (TEE)** | `room` and `boxes` PDAs are delegated to the TEE validator. `boxes` gets a permission account with zero members, so its contents can't be read by anyone while the game runs. | `programs/yoink/src/lib.rs` `delegate_pda`, `init_permission` |
+| **VRF** | One request per game picks which token goes in which box, the grail and dud slots, and the turn order. Only the VRF program identity can call `callback_deal`. | `start`, `callback_deal` |
+| **Commitment** | `callback_deal` posts `sha256(randomness, assets, values, nonce, room)` to the public `room` account before any box opens. The randomness is published when the game ends, and the browser re-derives every box. | `logic.rs` `commitment`, `web/src/game/rules.ts` |
+| **Hydra crank** | One crank per table runs `tick` every 20 slots: it unwraps a pending pick and opens a box for a player whose clock ran out. If the VRF callback hasn't landed after a few seconds, it deals from TEE entropy instead and marks the game so (the results card says which). | `arm_crank`, `tick` |
+| **Oracle on the rollup** | Gift values come from the Pyth Lazer feeds MagicBlock keeps on the rollup. The program rejects prices older than 10 minutes. | `oracle.rs` |
+| **Commit + undelegate** | `settle` commits the finished room to Solana. `claim` reads the committed result and mints the gift as SPL tokens, once per seat per game. | `settle`, `claim`, `process_undelegation` |
+
+### What the TEE is for
+
+Three attacks a public chain would allow, and what stops each one:
+
+1. **Reading the boxes.** The `boxes` account sits behind a permission with no members. `getAccountInfo` on the rollup returns `null` for every wallet. The e2e script checks this.
+2. **Simulating a pick to peek.** Picking a box and opening it are two instructions in different slots. `unwrap` fails in the same slot as the pick, so a simulated transaction learns nothing.
+3. **Rigging the deal.** The commitment is public before the first box opens. If the operator changed a box, the browser check at the end would fail.
+
+---
+
+## Measured on devnet
+
+From `scripts/e2e.mjs` and the browser:
+
+| Step | Time |
+|---|---|
+| Join a table (TEE rollup) | ~380 ms |
+| Pick a box | ~220 ms |
+| VRF deal | under 1 s after `start` |
+| `settle` reaching Solana | ~2.5 s |
+| Claim through the sponsor | ~2 s |
+
+Program: [`HpvQcQ2B9SFKpTLng9K6fJZAp4rvazdv1rnHLJBaNnsn`](https://explorer.solana.com/address/HpvQcQ2B9SFKpTLng9K6fJZAp4rvazdv1rnHLJBaNnsn?cluster=devnet)
+
+---
+
+## Repo
+
+```
+programs/yoink/      Anchor program (rooms, deal, pick/unwrap, yoink, tick, settle, claim)
+web/                 React + three.js game, dashboard and landing page
+  src/chain/         rollup client: TEE auth, instruction builders, account decoding
+  src/game/          rules (shared with the program), store, bots
+  src/scene/         the 3D table
+  netlify/functions/ claim sponsor (pays rent for claims)
+  qa/                Playwright WebGL screenshot harness
+scripts/
+  deploy.mjs         uploader for SBPF v3 programs
+  setup.mjs          creates mints and 4 tables, delegates them, arms the cranks
+  e2e.mjs            plays a full 2-player game on devnet and claims
+research/            game design, sound design and 3D notes
+```
+
+### Run it locally
+
+```bash
+cd web && npm install && npm run dev
+```
+
+Practice tables run entirely in the browser. On-chain tables talk to devnet. Claims fall back to the burner paying its own rent when the sponsor function isn't running.
+
+### Build and deploy the program
+
+Devnet only accepts SBPF v3 programs, which the Solana 2.x CLI can't deploy, hence the custom uploader:
+
+```bash
+cargo-build-sbf --arch v3 --tools-version v1.58
+```
+
+```bash
+node scripts/deploy.mjs ~/.config/solana/id.json target/deploy/yoink-keypair.json <buffer-keypair> target/deploy/yoink.so
+```
+
+```bash
+node scripts/setup.mjs
+```
+
+```bash
+node scripts/e2e.mjs
+```
+
+### Tests
+
+```bash
+cargo test -p yoink
+```
+
+```bash
+cd web && npx vitest run
+```
+
+The Rust tests cover the deal, turn order, yoink-back and lock rules, the commitment, the pick/unwrap split and oracle fallbacks. One of them checks the program against a vector produced by the TypeScript rules, so the browser's verification re-derives the same boxes the program dealt.
+
+---
+
+## Sound
+
+Every sound is synthesized in the browser with the Web Audio API, no samples. Opening a box plays three shakes, a ribbon pull and a riser whose payoff depends on the tier (grail, normal or dud). The shot clock ticks quietly and gets more urgent in the last five seconds. A yoink is a rising whoosh with a snap. Notes in `research/sound-design.md`.
+
+## Limits
+
+- Devnet only. Gifts are devnet SPL tokens minted by the program, priced against real market feeds.
+- Four tables. A table in play can be watched but not joined.
+- Burner wallets live in `localStorage`. Clearing site data loses the wallet and its gifts.

@@ -64,7 +64,7 @@ export interface Gift {
 
 /** Gift tokens this browser's wallet has claimed on Solana. */
 export function useMyGifts(everyMs = 15000) {
-  const [state, setState] = useState<{ wallet: string; gifts: Gift[] } | null>(null);
+  const [state, setState] = useState<{ wallet: string; sol: number; gifts: Gift[] } | null>(null);
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -74,12 +74,12 @@ export function useMyGifts(everyMs = 15000) {
         shared ??= new Chain(burner());
         const me = burner().publicKey;
         const mints = new Map(ASSETS.map((a, i) => [C.mintPda(i).toBase58(), a.symbol]));
-        const res = await shared.l1.getParsedTokenAccountsByOwner(me, { programId: C.TOKEN_PROGRAM });
+        const [res, lamports] = await Promise.all([shared.l1.getParsedTokenAccountsByOwner(me, { programId: C.TOKEN_PROGRAM }), shared.l1.getBalance(me)]);
         const gifts = res.value
           .map((a) => a.account.data.parsed.info as { mint: string; tokenAmount: { uiAmount: number } })
           .filter((i) => mints.has(i.mint) && i.tokenAmount.uiAmount > 0)
           .map((i) => ({ symbol: mints.get(i.mint)!, mint: i.mint, amount: i.tokenAmount.uiAmount }));
-        if (alive) setState({ wallet: me.toBase58(), gifts });
+        if (alive) setState({ wallet: me.toBase58(), sol: lamports / 1e9, gifts });
       } catch {
         /* keep the last good value */
       }

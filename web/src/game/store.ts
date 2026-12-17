@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import * as R from './rules';
+import { useProgress } from './progress';
 import * as sfx from '../audio/sfx';
 import type { Keypair } from '@solana/web3.js';
 import type { ChainRoom } from '../chain/decode';
@@ -101,6 +102,8 @@ interface GameState {
 }
 
 let toastId = 0;
+/** Your own yoinks this game, for XP and quests. */
+const tally = { yoinks: 0, yoinked: 0 };
 let botTimer: ReturnType<typeof setTimeout> | null = null;
 let lastSecond = -1;
 
@@ -239,6 +242,22 @@ export const useGame = create<GameState>((set, get) => {
     stats.bestUsd = Math.max(stats.bestUsd, usd);
     stats.history = [...stats.history, { t: Date.now(), usd, won: room.winner === s.me, symbol: R.assetOf(room.asset[myBox])?.symbol ?? '?' }].slice(-30);
     localStorage.setItem('yoink.stats', JSON.stringify(stats));
+    if (s.me >= 0 && s.me < room.seatCount) {
+      const rank = 1 + room.finalUsd.slice(0, room.seatCount).filter((v, i) => i !== s.me && v > room.finalUsd[s.me]).length;
+      useProgress.getState().recordGame({
+        t: Date.now(),
+        mode: s.mode === 'chain' ? 'chain' : 'practice',
+        players: room.seatCount,
+        usd,
+        usdMicro: room.finalUsd[s.me],
+        won: room.winner === s.me,
+        symbol: R.assetOf(room.asset[myBox])?.symbol ?? '?',
+        yoinks: tally.yoinks,
+        yoinked: tally.yoinked,
+        rank,
+      });
+    }
+    tally.yoinks = tally.yoinked = 0;
     // Publish the randomness and re-derive every box against the commitment.
     let verify: GameState['verify'] = null;
     if (room.randomness) {
@@ -366,9 +385,13 @@ export const useGame = create<GameState>((set, get) => {
       if (next.totalYoinks === 1) sfx.setMusicIntensity(1);
       if (next.steals[b] >= R.LOCK_AFTER) setTimeout(() => sfx.playLock(), YOINK_MS);
       const stats = { ...get().stats };
-      if (actor === me) stats.yoinks += 1;
+      if (actor === me) {
+        stats.yoinks += 1;
+        tally.yoinks += 1;
+      }
       if (victim === me) {
         stats.yoinked += 1;
+        tally.yoinked += 1;
         setTimeout(() => sfx.playVictim(), YOINK_MS - 200);
       }
       set({ stats });
@@ -495,6 +518,8 @@ export const useGame = create<GameState>((set, get) => {
 
     startPractice: (players) => {
       chainCtx.anchor = get().priceSource === 'oracle' ? [...get().prices] : null;
+      tally.yoinks = tally.yoinked = 0;
+      useProgress.setState({ lastReward: null });
       const n = Math.max(2, Math.min(R.MAX_SEATS, players));
       const room = R.emptyRoom();
       const bots = [...BOT_NAMES].sort(() => Math.random() - 0.5);
@@ -686,9 +711,13 @@ export const useGame = create<GameState>((set, get) => {
         if (room.totalYoinks === 1) sfx.setMusicIntensity(1);
         if (room.steals[b] >= R.LOCK_AFTER) setTimeout(() => sfx.playLock(), YOINK_MS);
         const stats = { ...s.stats };
-        if (actor === s.me) stats.yoinks += 1;
+        if (actor === s.me) {
+          stats.yoinks += 1;
+          tally.yoinks += 1;
+        }
         if (victim === s.me) {
           stats.yoinked += 1;
+        tally.yoinked += 1;
           setTimeout(() => sfx.playVictim(), YOINK_MS - 200);
         }
         set({ stats });

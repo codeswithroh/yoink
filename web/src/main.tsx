@@ -4,16 +4,20 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import Landing from './pages/Landing';
 import Dashboard from './pages/Dashboard';
 import Play from './pages/Play';
+import { WipeProvider } from './ui/Wipe';
 import './styles.css';
+import './landing.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
+      <WipeProvider>
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/app" element={<Dashboard />} />
         <Route path="/play" element={<Play />} />
       </Routes>
+      </WipeProvider>
     </BrowserRouter>
   </StrictMode>,
 );

@@ -84,7 +84,7 @@ web/                 React + three.js game, dashboard and landing page
   src/chain/         rollup client: TEE auth, instruction builders, account decoding
   src/game/          rules (shared with the program), store, bots
   src/scene/         the 3D table
-  netlify/functions/ claim sponsor (pays rent for claims)
+  server/claim.ts     claim sponsor (pays rent for claims); bundled to api/claim.js for Vercel
   qa/                Playwright WebGL screenshot harness
 scripts/
   deploy.mjs         uploader for SBPF v3 programs

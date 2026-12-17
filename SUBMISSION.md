@@ -6,9 +6,9 @@ Submit at build.magicblock.app/?stage=blitz#submit before Tue Dec 22, 10:00 UTC.
 
 **One line:** A gift swap where every gift is a live crypto price: open a sealed box or steal someone's gift, and keep the tokens you end up with.
 
-**Live:** https://yoink-game-847.netlify.app
+**Live:** https://yoink-eta.vercel.app
 
-**Repo:** <add GitHub URL after pushing>
+**Repo:** https://github.com/codeswithroh/yoink (private for now: make it public before submitting)
 
 **Video:** <add after upload>
 

@@ -2,7 +2,7 @@
 
 **A gift swap where every gift is a live crypto price.** Open a sealed box or steal someone's gift. Prices move while you decide. Whoever holds the most value at the bell wins, and everyone keeps the tokens they end up with.
 
-**Play:** https://yoink-game-847.netlify.app (no wallet, no install, works on a phone)
+**Play:** https://yoink-eta.vercel.app (no wallet, no install, works on a phone)
 
 Built for Solana Blitz v11 ("Play the Market") on MagicBlock's Private Ephemeral Rollup, VRF, Hydra cranks and on-rollup price oracle. Solana devnet.
 
@@ -10,7 +10,7 @@ Built for Solana Blitz v11 ("Play the Market") on MagicBlock's Private Ephemeral
 
 ## For judges: 60-second check
 
-1. Open https://yoink-game-847.netlify.app and press **Play now, no wallet**. A burner wallet is created in your browser and you sit at the first free on-chain table. If nobody joins within 20 s, a bot takes the second seat.
+1. Open https://yoink-eta.vercel.app and press **Play now, no wallet**. A burner wallet is created in your browser and you sit at the first free on-chain table. If nobody joins within 20 s, a bot takes the second seat.
 2. Watch the lobby card: **MagicBlock VRF is dealing the boxes…** That is a real VRF request. The 3D table appears when the callback lands.
 3. Tap a box twice to open it, or tap someone's gift twice to yoink it. Each action is a transaction on the TEE rollup. The **TEE rollup · last tx ↗** chip links to it.
 4. Do nothing for 15 s. The Hydra crank opens a box for you. Nobody's browser sends that transaction.

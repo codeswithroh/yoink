@@ -1,6 +1,6 @@
 import { PublicKey, SystemProgram, SYSVAR_SLOT_HASHES_PUBKEY } from '@solana/web3.js';
 
-// Also imported by the Netlify claim function, where import.meta.env does not exist.
+// Also bundled into the Vercel claim function (server/claim.ts), where import.meta.env does not exist.
 const env: Record<string, string | undefined> = (import.meta as { env?: Record<string, string> }).env ?? {};
 
 export const PROGRAM_ID = new PublicKey('HpvQcQ2B9SFKpTLng9K6fJZAp4rvazdv1rnHLJBaNnsn');

@@ -25,6 +25,6 @@ for (const [k, [t, s]] of Object.entries(caps)) {
 }
 await p.setContent(`<style>${css}</style><div class="card"><h1>YOINK</h1><p>The gift swap where every gift is a live crypto price.</p><small>Solana · MagicBlock Private Ephemeral Rollup · VRF · Hydra cranks</small></div>`);
 await p.screenshot({ path: `${out}/title.png` });
-await p.setContent(`<style>${css}</style><div class="card"><h1>YOINK</h1><p>Open a box or steal a gift. Keep what you hold.</p><div class="url">yoink-game-847.netlify.app</div><small>Built for Solana Blitz v11 · devnet</small></div>`);
+await p.setContent(`<style>${css}</style><div class="card"><h1>YOINK</h1><p>Open a box or steal a gift. Keep what you hold.</p><div class="url">yoink-eta.vercel.app</div><small>Built for Solana Blitz v11 · devnet</small></div>`);
 await p.screenshot({ path: `${out}/end.png` });
 await b.close();

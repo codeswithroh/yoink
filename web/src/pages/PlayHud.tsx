@@ -301,7 +301,7 @@ export function Keys() {
   const rip = useFx((s) => s.rip);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest('input,textarea')) return;
+      if ((e.target as HTMLElement)?.closest?.('input,textarea')) return;
       const s = useGame.getState();
       if (s.room.status !== 'live') return;
       if (e.code === 'Space') {

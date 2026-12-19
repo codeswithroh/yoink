@@ -90,13 +90,14 @@ interface GameState {
   verify: { ok: boolean; commitment: string; randomness: string } | null;
 
   setName: (n: string) => void;
-  startPractice: (players: number) => void;
+  startPractice: (players: number, bots?: string[]) => void;
   joinChain: (id: number) => Promise<void>;
   addBot: () => Promise<void>;
   claimGift: () => Promise<void>;
   leave: () => void;
   select: (b: number) => void;
   act: (b: number) => void;
+  keep: () => void;
   emote: (kind: sfx.Emote) => void;
   tick: () => void;
 }
@@ -197,8 +198,9 @@ export const useGame = create<GameState>((set, get) => {
         return;
       }
       const m = R.botMove(s.room, s.room.actor, s.prices);
-      s.act(m.box);
-    }, delay);
+      if (m.kind === 'keep') s.keep();
+      else s.act(m.box);
+    }, room.phase === 'last' ? delay + 600 : delay);
   };
 
   const startTurn = () => {
@@ -222,6 +224,10 @@ export const useGame = create<GameState>((set, get) => {
     const tier = R.tierOf(d.usd[b]);
     const who = name(room.owner[b]);
     toast(`${who} unwrapped ${R.assetOf(d.asset[b]).symbol} · $${(d.usd[b] / 1e6).toFixed(2)}`, tier === 'grail' ? 'good' : tier === 'dud' ? 'bad' : 'info');
+    if (room.phase === 'last') {
+      toast('Last call! Everyone gets one swap', 'good');
+      sfx.setMusicIntensity(2);
+    }
     setTimeout(() => {
       set({ beat: null });
       if (get().room.status === 'ended') endGame();
@@ -518,18 +524,19 @@ export const useGame = create<GameState>((set, get) => {
       set({ name: n });
     },
 
-    startPractice: (players) => {
+    startPractice: (players, given) => {
       chainCtx.anchor = get().priceSource === 'oracle' ? [...get().prices] : null;
       tally.yoinks = tally.yoinked = tally.calls = tally.hits = 0;
       useProgress.setState({ lastReward: null });
       const n = Math.max(2, Math.min(R.MAX_SEATS, players));
       const room = R.emptyRoom();
-      const bots = [...BOT_NAMES].sort(() => Math.random() - 0.5);
+      const bots = given?.length ? given : [...BOT_NAMES].sort(() => Math.random() - 0.5);
       room.seatCount = n;
-      room.names = Array.from({ length: n }, (_, i) => (i === 0 ? get().name || 'You' : bots[i]));
+      room.names = Array.from({ length: n }, (_, i) => (i === 0 ? get().name || 'You' : bots[(i - 1) % bots.length]));
       room.avatars = Array.from({ length: n }, (_, i) => i);
       room.bots = Array.from({ length: n }, (_, i) => i !== 0);
       room.nonce = (get().room.nonce || 0) + 1;
+      room.lastCall = true;
       const randomness = randomBytes();
       const d = R.deal(randomness, n);
       room.commitment = R.toHex(R.commitment(randomness, d.asset, d.usd, room.nonce, 0));
@@ -705,7 +712,8 @@ export const useGame = create<GameState>((set, get) => {
         sfx.playOpen(tier);
         setTimeout(() => finishUnwrap(b), LID_POP_MS[tier]);
       } else {
-        const err = R.yoink(room, actor, b, Date.now());
+        const swap = room.phase === 'last';
+        const err = R.yoink(room, actor, b, Date.now(), s.prices);
         if (err) return toast(R.ERROR_TEXT[err], 'bad');
         const victim = s.room.owner[b];
         set({ room, selected: -1, beat: { kind: 'yoink', box: b, actor, victim, tier: 'common', t0: performance.now() } });
@@ -723,18 +731,32 @@ export const useGame = create<GameState>((set, get) => {
           setTimeout(() => sfx.playVictim(), YOINK_MS - 200);
         }
         set({ stats });
-        toast(`${name(actor)} yoinked ${R.assetOf(room.asset[b]).symbol} from ${name(victim)}`, victim === s.me ? 'bad' : actor === s.me ? 'good' : 'info');
+        toast(swap ? `${name(actor)} swapped with ${name(victim)} for ${R.assetOf(room.asset[b]).symbol}` : `${name(actor)} yoinked ${R.assetOf(room.asset[b]).symbol} from ${name(victim)}`, victim === s.me ? 'bad' : actor === s.me ? 'good' : 'info');
         if (victim !== s.me && Math.random() < 0.6) {
           const id = Date.now();
           setTimeout(() => set((st) => ({ emotes: [...st.emotes.slice(-6), { id, seat: victim, kind: 'shock', t0: performance.now() }] })), YOINK_MS);
         }
         setTimeout(() => {
           set({ beat: null });
-          startTurn();
+          if (get().room.status === 'ended') endGame();
+          else startTurn();
         }, YOINK_MS + 500);
       }
       const left = room.seatCount - room.openedCount;
       if (left <= 2) sfx.setMusicIntensity(2);
+    },
+
+    keep: () => {
+      const s = get();
+      if (s.mode !== 'practice' || s.beat || s.room.status !== 'live' || s.room.phase !== 'last') return;
+      const room = structuredClone(s.room);
+      const actor = room.actor;
+      if (R.keep(room, actor, Date.now(), s.prices)) return;
+      sfx.playClick();
+      toast(`${name(actor)} kept ${R.giftOf(room, actor) >= 0 ? R.assetOf(room.asset[R.giftOf(room, actor)]).symbol : 'their gift'}`, 'info');
+      set({ room, selected: -1 });
+      if (room.status === 'ended') endGame();
+      else startTurn();
     },
 
     emote: (kind) => {
@@ -785,9 +807,13 @@ export const useGame = create<GameState>((set, get) => {
       }
       if (Date.now() > room.turnDeadline) {
         // The shot clock opens the first sealed box for whoever is up (same as `tick` on chain).
+        sfx.playTimeout();
+        if (room.phase === 'last') {
+          toast(`${name(room.actor)} ran out of time and keeps their gift`, room.actor === s.me ? 'bad' : 'info');
+          return s.keep();
+        }
         const b = R.firstSealed(room);
         if (b < 0) return;
-        sfx.playTimeout();
         toast(`${name(room.actor)} ran out of time`, room.actor === s.me ? 'bad' : 'info');
         s.act(b);
       }

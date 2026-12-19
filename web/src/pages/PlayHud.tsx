@@ -25,6 +25,23 @@ export function Coach() {
   if (!mine) return null;
   const takeable = Array.from({ length: room.seatCount }, (_, b) => b).filter((b) => !R.isSealed(room, b) && !R.canYoink(room, me, b));
   const sealed = room.seatCount - room.openedCount;
+  if (room.phase === 'last')
+    return (
+      <div className="coach coach-last" key={`l${room.ev.seq}`}>
+        <span>
+          <i className="k red">⇄</i> {takeable.length ? (
+            <>
+              Tap a gift tagged <b className="red">SWAP</b> to trade yours for it
+            </>
+          ) : (
+            <>Your gift is locked in</>
+          )}
+        </span>
+        <button className="keep-btn" onClick={() => useGame.getState().keep()}>
+          Keep mine <kbd>K</kbd>
+        </button>
+      </div>
+    );
   return (
     <div className="coach" key={`c${room.ev.seq}`}>
       {sealed > 0 && (
@@ -39,6 +56,27 @@ export function Coach() {
         </span>
       )}
       <small>keys 1–{room.seatCount}</small>
+    </div>
+  );
+}
+
+/** Full-screen card when every box is open and Last Call starts. */
+export function LastCallSplash() {
+  const phase = useGame((s) => s.room.phase);
+  const nonce = useGame((s) => s.room.nonce);
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (phase !== 'last') return;
+    setShow(true);
+    const id = setTimeout(() => setShow(false), 2400);
+    return () => clearTimeout(id);
+  }, [phase, nonce]);
+  if (!show) return null;
+  return (
+    <div className="last-splash">
+      <small>Every box is open</small>
+      <b>Last call</b>
+      <span>One swap each, in turn order. Then the bell.</span>
     </div>
   );
 }
@@ -219,6 +257,7 @@ export function Keys() {
         }
         return;
       }
+      if ((e.key === 'k' || e.key === 'K') && s.room.phase === 'last' && s.room.actor === s.me && !s.beat) return s.keep();
       const n = Number(e.key);
       if (!n || n > s.room.seatCount || s.beat || s.room.actor !== s.me) return;
       const b = n - 1;

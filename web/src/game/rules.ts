@@ -7,10 +7,12 @@ export const NONE = 255;
 export const TURN_SECS = 15;
 export const FIRST_TURN_BONUS_SECS = 4;
 export const LOCK_AFTER = 2;
+/** Last Call: once every box is open, each player in turn order gets one swap-or-keep. */
+export const LAST_SECS = 12;
 export const SEAT_USD_MICRO = 5_000_000;
 
 export type Status = 'lobby' | 'drawing' | 'live' | 'ended';
-export type EventKind = 'none' | 'join' | 'deal' | 'pick' | 'open' | 'yoink' | 'timeout' | 'end';
+export type EventKind = 'none' | 'join' | 'deal' | 'pick' | 'open' | 'yoink' | 'timeout' | 'end' | 'last' | 'swap' | 'keep';
 
 export interface AssetInfo {
   symbol: string;
@@ -62,6 +64,9 @@ export interface Room {
   commitment: string;
   randomness: Uint8Array | null;
   ev: { seq: number; kind: EventKind; actor: number; box: number; victim: number };
+  /** Practice tables play a Last Call round; the on-chain program ends at the last unwrap. */
+  lastCall?: boolean;
+  phase?: 'open' | 'last';
 }
 
 export function hash(...parts: Uint8Array[]): Uint8Array {
@@ -206,6 +211,7 @@ export function begin(r: Room, randomness: Uint8Array, now: number) {
   r.finalUsd = new Array(MAX_SEATS).fill(0);
   r.winner = NONE;
   r.status = 'live';
+  r.phase = 'open';
   r.turnDeadline = now + (TURN_SECS + FIRST_TURN_BONUS_SECS) * 1000;
   bump(r, 'deal', r.actor);
 }
@@ -238,7 +244,13 @@ export function open(r: Room, boxAsset: number, boxUsd: number, prices: number[]
   r.pendingBox = NONE;
   bump(r, kind, seat, b);
   if (r.openedCount === r.seatCount) {
-    finish(r, prices);
+    if (r.lastCall) {
+      r.phase = 'last';
+      r.actor = r.order[0];
+      r.nextPtr = 1;
+      r.turnDeadline = now + LAST_SECS * 1000;
+      bump(r, 'last', r.actor);
+    } else finish(r, prices);
   } else {
     r.actor = r.order[r.nextPtr];
     r.nextPtr += 1;
@@ -257,13 +269,45 @@ export function canYoink(r: Room, seat: number, b: number): RuleError | null {
   if (victim === seat) return 'OwnGift';
   if (r.steals[b] >= LOCK_AFTER) return 'Locked';
   if (r.forbidden === b) return 'NoYoinkBack';
+  if (r.phase === 'last') {
+    const mine = giftOf(r, seat);
+    if (mine >= 0 && r.steals[mine] >= LOCK_AFTER) return 'Locked';
+  }
   return null;
 }
 
-export function yoink(r: Room, seat: number, b: number, now: number): RuleError | null {
+const nextLast = (r: Room, now: number, prices: number[]) => {
+  if (r.nextPtr >= r.seatCount) return finish(r, prices);
+  r.actor = r.order[r.nextPtr];
+  r.nextPtr += 1;
+  r.turnDeadline = now + LAST_SECS * 1000;
+};
+
+/** Last Call: pass, keeping your gift. */
+export function keep(r: Room, seat: number, now: number, prices: number[]): RuleError | null {
+  if (r.status !== 'live') return 'NotLive';
+  if (r.phase !== 'last') return 'BadBox';
+  if (seat !== r.actor) return 'NotYourTurn';
+  bump(r, 'keep', seat);
+  nextLast(r, now, prices);
+  return null;
+}
+
+export function yoink(r: Room, seat: number, b: number, now: number, prices: number[] = []): RuleError | null {
   const e = canYoink(r, seat, b);
   if (e) return e;
   const victim = r.owner[b];
+  if (r.phase === 'last') {
+    // A swap: you take theirs, they get yours. Play moves on down the order, not to the victim.
+    const mine = giftOf(r, seat);
+    r.owner[b] = seat;
+    if (mine >= 0) r.owner[mine] = victim;
+    r.steals[b] += 1;
+    r.totalYoinks += 1;
+    bump(r, 'swap', seat, b, victim);
+    nextLast(r, now, prices);
+    return null;
+  }
   r.owner[b] = seat;
   r.steals[b] += 1;
   r.totalYoinks += 1;
@@ -314,9 +358,21 @@ export function sealedAverage(r: Room, prices: number[]): number {
   return Math.max(0, (r.seatCount * SEAT_USD_MICRO) / 1e6 - opened) / sealed;
 }
 
-export type Move = { kind: 'pick'; box: number } | { kind: 'yoink'; box: number };
+export type Move = { kind: 'pick'; box: number } | { kind: 'yoink'; box: number } | { kind: 'keep'; box: number };
 
 export function botMove(r: Room, seat: number, prices: number[], rand = Math.random): Move {
+  if (r.phase === 'last') {
+    const mine = giftOf(r, seat);
+    const own = mine >= 0 ? valueOf(r, mine, prices) : 0;
+    let best = -1;
+    let bestV = -1;
+    for (let b = 0; b < r.seatCount; b++) {
+      if (canYoink(r, seat, b)) continue;
+      const v = valueOf(r, b, prices);
+      if (v > bestV) [best, bestV] = [b, v];
+    }
+    return best >= 0 && bestV > own * (1.04 + rand() * 0.25) ? { kind: 'yoink', box: best } : { kind: 'keep', box: mine };
+  }
   const avg = sealedAverage(r, prices);
   let bestB = -1;
   let bestScore = -1;

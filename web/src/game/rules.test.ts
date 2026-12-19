@@ -70,4 +70,29 @@ describe('rules', () => {
     expect(r.actor).toBe(a);
     expect(R.canYoink(r, a, 0)).toBe('NoYoinkBack');
   });
+  it('last call gives every seat one swap or keep, then ends', () => {
+    const n = 4;
+    const r = seat(n);
+    r.lastCall = true;
+    const d = R.deal(rnd(3), n);
+    const prices = R.ASSETS.map(() => 1);
+    R.begin(r, rnd(3), 0);
+    while (r.phase !== 'last') {
+      const b = R.firstSealed(r);
+      expect(R.pick(r, r.actor, b)).toBeNull();
+      expect(R.open(r, d.asset[b], d.usd[b], prices, 0)).toBeNull();
+    }
+    expect(r.status).toBe('live');
+    expect(r.actor).toBe(r.order[0]);
+    const first = r.actor;
+    const target = [0, 1, 2, 3].find((b) => !R.canYoink(r, first, b))!;
+    const victim = r.owner[target];
+    const mine = R.giftOf(r, first);
+    expect(R.yoink(r, first, target, 0, prices)).toBeNull();
+    expect(r.owner[target]).toBe(first);
+    expect(r.owner[mine]).toBe(victim);
+    expect(r.actor).toBe(r.order[1]);
+    for (let k = 1; k < n; k++) expect(R.keep(r, r.actor, 0, prices)).toBeNull();
+    expect(r.status).toBe('ended');
+  });
 });

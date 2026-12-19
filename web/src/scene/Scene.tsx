@@ -501,7 +501,7 @@ function Gift({ b }: { b: number }) {
                 {locked && <span className="lock">🔒</span>}
                 {room.forbidden === b && room.actor === me && <span className="lock">↩✕</span>}
               </div>
-              {legal && <div className="gl-yoink">YOINK</div>}
+              {legal && <div className="gl-yoink">{room.phase === 'last' ? 'SWAP' : 'YOINK'}</div>}
             </div>
           </Html>
         )}
@@ -621,6 +621,7 @@ function CameraRig() {
   const beat = useGame((s) => s.beat);
   const room = useGame((s) => s.room);
   const me = useGame((s) => s.me);
+  const idle = useGame((s) => s.mode === 'idle');
   const userTouched = useRef(0);
   const homeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { size } = useThree();
@@ -628,8 +629,19 @@ function CameraRig() {
   const home = useMemo<[number, number, number]>(() => (portrait ? [0, 12.5, 8.6] : [0, 5.8, 8.2]), [portrait]);
 
   useEffect(() => {
-    ref.current?.setLookAt(home[0], home[1], home[2], 0, TABLE_Y + 0.3, 0, false);
-  }, [home]);
+    const c = ref.current;
+    if (!c) return;
+    if (idle) {
+      c.setLookAt(-3.2, 3.4, 7.6, 0, TABLE_Y + 0.4, 0, false);
+      c.setFocalOffset(portrait ? 0 : -2.3, portrait ? 1.6 : 0, 0, false);
+    } else {
+      c.setFocalOffset(0, 0, 0, true);
+      c.setLookAt(home[0], home[1], home[2], 0, TABLE_Y + 0.3, 0, true);
+    }
+  }, [home, idle, portrait]);
+  useFrame((_, dt) => {
+    if (idle && ref.current) ref.current.azimuthAngle += Math.min(dt, 0.05) * 0.05;
+  });
 
   useEffect(() => {
     const c = ref.current;
@@ -683,6 +695,7 @@ export default function Scene() {
         {seats.map((b) => (
           <Gift key={`g${room.nonce}-${b}`} b={b} />
         ))}
+        {n === 0 && <Prop name="giftpile" height={0.75} position={[0, TABLE_Y, 0]} rotation={[0, 0.4, 0]} />}
         <Snowballs seatPos={seatHead} />
         <BotMischief />
         <ContactShadows position={[0, 0.012, 0]} scale={14} blur={2.4} opacity={0.5} far={4} frames={1} />

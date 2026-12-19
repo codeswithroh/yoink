@@ -1,9 +1,10 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import Gate from './Gate';
 import * as R from '../game/rules';
 import { EMOJI, SEAT_COLORS, startTicker, useGame } from '../game/store';
 import { initAudio, isMuted, setMuted } from '../audio/sfx';
-import { Coach, Floats, Keys, Predict, Rewards, Splat, TurnSplash } from './PlayHud';
+import { Coach, Floats, Keys, Predict, Rewards, Splat, TurnSplash, LastCallSplash } from './PlayHud';
 
 const Scene = lazy(() => import('../scene/Scene'));
 
@@ -65,14 +66,25 @@ function Banner() {
   const mine = room.actor === me;
   const color = SEAT_COLORS[room.actor % SEAT_COLORS.length];
   const forbidden = room.forbidden !== R.NONE && mine ? room.names[room.owner[room.forbidden]] : null;
+  const last = room.phase === 'last';
   return (
-    <div className="banner" key={`${room.actor}-${room.ev.seq}`}>
+    <div className={`banner ${last ? 'banner-last' : ''}`} key={`${room.actor}-${room.ev.seq}`}>
       <Clock />
       <div>
         <div className="banner-title" style={{ color: mine ? '#ffd166' : color }}>
-          {beat?.kind === 'pick' ? 'Unwrapping…' : beat?.kind === 'yoink' ? 'YOINK!' : mine ? 'Your turn' : `${room.names[room.actor]}'s turn`}
+          {beat?.kind === 'pick' ? 'Unwrapping…' : beat?.kind === 'yoink' ? (last ? 'SWAP!' : 'YOINK!') : last ? (mine ? 'Last call: you' : `Last call: ${room.names[room.actor]}`) : mine ? 'Your turn' : `${room.names[room.actor]}'s turn`}
         </div>
-        <div className="banner-sub">{mine && !beat ? (forbidden ? `Open a box or yoink · not back from ${forbidden}` : 'Open a box or yoink a gift') : `${room.seatCount - room.openedCount} sealed`}</div>
+        <div className="banner-sub">
+          {last
+            ? mine && !beat
+              ? 'Swap for any unlocked gift, or keep yours'
+              : `${room.seatCount - room.nextPtr + 1} swap${room.seatCount - room.nextPtr + 1 === 1 ? '' : 's'} left before the bell`
+            : mine && !beat
+              ? forbidden
+                ? `Open a box or yoink · not back from ${forbidden}`
+                : 'Open a box or yoink a gift'
+              : `${room.seatCount - room.openedCount} sealed`}
+        </div>
       </div>
     </div>
   );
@@ -329,14 +341,16 @@ export default function Play() {
   const auto = roomParam === 'auto';
   const chainRoom = roomParam === null ? -1 : auto ? 0 : Number(roomParam);
   const [gateError, setGateError] = useState('');
+  const [gateGone, setGateGone] = useState(false);
 
   useEffect(() => {
     startTicker();
     return () => leave();
   }, [leave]);
 
-  const begin = () => {
+  const begin = (bots: string[]) => {
     initAudio();
+    setGateError('');
     setArmed(true);
     if (auto) {
       void import('../chain/useRooms')
@@ -347,10 +361,11 @@ export default function Play() {
         })
         .catch((e) => {
           setArmed(false);
+          setGateGone(false);
           setGateError(String(e?.message ?? e));
         });
     } else if (chainRoom >= 0) void joinChain(chainRoom);
-    else start(players);
+    else start(players, bots);
   };
 
   return (
@@ -386,47 +401,11 @@ export default function Play() {
       <Floats />
       <Splat />
       <TurnSplash />
+      <LastCallSplash />
       <Keys />
       <Results />
-      {!armed && mode === 'idle' && (
-        <div className="gate" onClick={begin}>
-          <div className="gate-card">
-            {chainRoom >= 0 ? (
-              <>
-                <div className="gate-title">{auto ? 'Quick play' : `Table ${chainRoom}`} · on chain</div>
-                <div className="gate-sub">Real players, boxes dealt by MagicBlock VRF and sealed in a TEE rollup. A burner wallet is made for you.</div>
-              </>
-            ) : (
-              <>
-                <div className="gate-title">Practice table · {players} seats</div>
-                <div className="gate-sub">You vs {players - 1} bots. Same rules and same deal math as the on-chain game.</div>
-              </>
-            )}
-            <ol className="rules">
-              <li>
-                <span>🎁</span>
-                <div>
-                  <b>Open a box</b> to get a random crypto gift worth about $5.
-                </div>
-              </li>
-              <li>
-                <span>🫳</span>
-                <div>
-                  <b>Or yoink</b> someone's gift. They go next, and can't take it straight back.
-                </div>
-              </li>
-              <li>
-                <span>📈</span>
-                <div>
-                  Prices move live. <b>Biggest gift at the bell wins.</b> A gift locks after 2 yoinks.
-                </div>
-              </li>
-            </ol>
-            {gateError && <div className="chain-status bad">{gateError}</div>}
-            <button className="cta cta-open">Sit down</button>
-            <div className="gate-hint">Tap a box to open it · tap a gift to yoink it · tap a player to throw a snowball</div>
-          </div>
-        </div>
+      {!gateGone && (
+        <Gate players={players} chainRoom={chainRoom} auto={auto} error={gateError} leaving={armed} onBegin={begin} onGone={() => setGateGone(true)} />
       )}
     </div>
   );

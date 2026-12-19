@@ -9,6 +9,7 @@ import { playHover, playShake } from '../audio/sfx';
 import Character, { HEAD_Y } from './Character';
 import { WRAPS, feltTexture, ribbonTexture, rugTexture, wrapTexture } from './textures';
 import { FLIGHT_MS, ME, useFx } from './fx';
+import { Prop, Santa } from './Props';
 
 const TABLE_R = 3;
 const SEAT_R = 3.6;
@@ -122,6 +123,8 @@ function Room() {
       <Fireplace position={[5.5, 0, -7]} />
       <Tree position={[-6.2, 0, -6]} />
       <Chairs />
+      <Santa position={[2.3, 0, -7.6]} rotation={[0, -0.25, 0]} />
+      <Prop name="snowman" height={1.3} position={[-3.1, 0, -8.6]} rotation={[0, 0.4, 0]} />
     </group>
   );
 }
@@ -172,8 +175,6 @@ function StringLights() {
   );
 }
 
-const STOCKING = ['#c8102e', '#fff4e4', '#17482f', '#c8102e'];
-
 function Fireplace({ position }: { position: [number, number, number] }) {
   const light = useRef<THREE.PointLight>(null!);
   const flame = useRef<THREE.Mesh>(null!);
@@ -202,81 +203,22 @@ function Fireplace({ position }: { position: [number, number, number] }) {
         <meshBasicMaterial color="#ff8a2a" transparent opacity={0.85} toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
       <pointLight ref={light} position={[0, 0.9, 1.4]} color="#ff7a30" intensity={55} distance={12} decay={1.6} />
-      {[-0.9, -0.3, 0.3, 0.9].map((x, i) => (
-        <group key={x} position={[x, 2.25, 0.62]}>
-          <mesh>
-            <boxGeometry args={[0.32, 0.45, 0.06]} />
-            <meshStandardMaterial color={STOCKING[i]} roughness={1} />
-          </mesh>
-          <mesh position={[0.06, -0.26, 0]}>
-            <boxGeometry args={[0.36, 0.16, 0.06]} />
-            <meshStandardMaterial color={STOCKING[i]} roughness={1} />
-          </mesh>
-          <mesh position={[0, 0.2, 0.01]}>
-            <boxGeometry args={[0.34, 0.1, 0.07]} />
-            <meshStandardMaterial color="#fff" roughness={1} />
-          </mesh>
-        </group>
-      ))}
+      <Prop name="stockings" height={0.85} position={[0, 1.95, 0.66]} />
+      <Prop name="gingerbread" height={0.5} position={[1.25, 2.6, 0.2]} rotation={[0, -0.3, 0]} />
     </group>
   );
 }
 
 function Tree({ position }: { position: [number, number, number] }) {
-  const lights = useMemo(
-    () =>
-      Array.from({ length: 34 }, (_, i) => {
-        const h = (i / 34) * 2.5;
-        const r = 1.15 * (1 - h / 2.9) + 0.05;
-        const a = i * 2.4;
-        return { p: [Math.cos(a) * r, 0.7 + h, Math.sin(a) * r] as [number, number, number], c: ['#ffd166', '#ef476f', '#06d6a0', '#6cc4ff'][i % 4], big: i % 5 === 0 };
-      }),
-    [],
-  );
   return (
     <group position={position}>
-      {[0, 1, 2, 3].map((i) => (
-        <mesh key={i} position={[0, 1 + i * 0.62, 0]} castShadow>
-          <coneGeometry args={[1.35 - i * 0.3, 1.2, 12]} />
-          <meshStandardMaterial color={i % 2 ? '#1f6f43' : '#1a6039'} flatShading roughness={0.85} />
-        </mesh>
-      ))}
-      <mesh position={[0, 0.3, 0]}>
-        <cylinderGeometry args={[0.16, 0.2, 0.6, 10]} />
-        <meshStandardMaterial color="#5a3a1a" />
-      </mesh>
-      <mesh position={[0, 3.35, 0]}>
-        <octahedronGeometry args={[0.24]} />
-        <meshStandardMaterial color="#ffd166" emissive="#ffb703" emissiveIntensity={3} toneMapped={false} />
-      </mesh>
-      {lights.map((l, i) =>
-        l.big ? (
-          <mesh key={i} position={l.p}>
-            <sphereGeometry args={[0.1, 16, 16]} />
-            <meshPhysicalMaterial color={l.c} metalness={0.6} roughness={0.15} clearcoat={1} />
-          </mesh>
-        ) : (
-          <mesh key={i} position={l.p}>
-            <sphereGeometry args={[0.045, 8, 8]} />
-            <meshBasicMaterial color={l.c} toneMapped={false} />
-          </mesh>
-        ),
-      )}
-      {[
-        [0.9, 0.2, 0.6, 2],
-        [-0.7, 0.16, 0.9, 5],
-        [0.2, 0.14, 1.1, 0],
-      ].map(([x, s, z, w], i) => (
-        <mesh key={i} position={[x, s, z]} rotation={[0, i, 0]} castShadow>
-          <boxGeometry args={[s * 2.4, s * 2, s * 2.4]} />
-          <meshStandardMaterial map={wrapTexture(w)} roughness={0.6} />
-        </mesh>
-      ))}
+      <Prop name="tree" height={3.7} />
+      <pointLight position={[0, 2.2, 1.2]} color="#ffd9a0" intensity={6} distance={5} decay={1.8} />
+      <Prop name="giftpile" height={0.55} position={[0.95, 0, 1.05]} rotation={[0, -0.5, 0]} />
+      <Prop name="giftpile" height={0.42} position={[-1.05, 0, 0.8]} rotation={[0, 0.9, 0]} />
     </group>
   );
 }
-
-// ───────── confetti / paper scraps ─────────
 
 function Confetti({ origin, color, count, t0, spread = 1 }: { origin: THREE.Vector3; color: string; count: number; t0: number; spread?: number }) {
   const ref = useRef<THREE.InstancedMesh>(null!);

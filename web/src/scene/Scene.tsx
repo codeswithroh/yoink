@@ -1,17 +1,17 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { CameraControls, ContactShadows, Environment, Html, Lightformer, RoundedBox, Sparkles } from '@react-three/drei';
+import { CameraControls, Clone, ContactShadows, Environment, Html, RoundedBox, Sparkles, useGLTF, useTexture } from '@react-three/drei';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import * as R from '../game/rules';
 import { LID_POP_MS, YOINK_MS, useGame } from '../game/store';
 import { playHover, playShake } from '../audio/sfx';
-import Character from './Character';
-import { WRAPS, feltTexture, ribbonTexture, rugTexture, woodTexture, wrapTexture } from './textures';
+import Character, { HEAD_Y } from './Character';
+import { WRAPS, feltTexture, ribbonTexture, rugTexture, wrapTexture } from './textures';
 import { FLIGHT_MS, ME, useFx } from './fx';
 
 const TABLE_R = 3;
-const SEAT_R = 3.8;
+const SEAT_R = 3.6;
 const GIFT_R = 2.2;
 const TABLE_Y = 0.8;
 const BOX = 0.56;
@@ -81,14 +81,22 @@ function coinTexture(asset: number) {
 // ───────── room ─────────
 
 function Room() {
-  const wood = useMemo(() => woodTexture(), []);
+  const floor = useTexture({ map: '/tex/parquet_diff_1k.jpg', normalMap: '/tex/parquet_nor_gl_1k.jpg', aoMap: '/tex/parquet_arm_1k.jpg' });
+  useMemo(() => {
+    for (const t of Object.values(floor)) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(8, 8);
+      t.anisotropy = 8;
+    }
+    floor.map.colorSpace = THREE.SRGBColorSpace;
+  }, [floor]);
   const rug = useMemo(() => rugTexture(), []);
   const felt = useMemo(() => feltTexture(), []);
   return (
     <group>
       <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[60, 60]} />
-        <meshStandardMaterial map={wood} roughness={0.7} color="#a97c5a" />
+        <meshStandardMaterial {...floor} normalScale={new THREE.Vector2(0.8, 0.8)} color="#9c7658" roughness={0.72} envMapIntensity={0.35} />
       </mesh>
       <mesh position={[0, 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <circleGeometry args={[5.6, 72]} />
@@ -113,7 +121,21 @@ function Room() {
       <StringLights />
       <Fireplace position={[5.5, 0, -7]} />
       <Tree position={[-6.2, 0, -6]} />
+      <Chairs />
     </group>
+  );
+}
+
+useGLTF.preload('/models/chair/WoodenChair_01_1k.gltf');
+
+/** Two real (CC0, Poly Haven) wooden chairs by the fire. */
+function Chairs() {
+  const { scene } = useGLTF('/models/chair/WoodenChair_01_1k.gltf');
+  return (
+    <>
+      <Clone object={scene} position={[3.6, 0, -6.2]} rotation={[0, -0.2, 0]} scale={1.15} castShadow receiveShadow />
+      <Clone object={scene} position={[7.4, 0, -5.4]} rotation={[0, -1.1, 0]} scale={1.15} castShadow receiveShadow />
+    </>
   );
 }
 
@@ -522,7 +544,7 @@ function Gift({ b }: { b: number }) {
         )}
         {!sealed && (
           <Html position={[0, 1.2, 0]} center distanceFactor={8} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
-            <div className={`gift-label${legal ? ' takeable' : ''}${hover && legal ? ' hot' : ''}`}>
+            <div className={`gift-label${legal ? ' takeable' : ''}${hover && legal ? ' hot' : ''}${owner === me ? ' mine' : ''}`}>
               <div className="gl-sym" style={{ color: R.assetOf(room.asset[b]).color }}>
                 {R.assetOf(room.asset[b]).symbol}
               </div>
@@ -658,6 +680,7 @@ function CameraRig() {
   const room = useGame((s) => s.room);
   const me = useGame((s) => s.me);
   const userTouched = useRef(0);
+  const homeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { size } = useThree();
   const portrait = size.height > size.width;
   const home = useMemo<[number, number, number]>(() => (portrait ? [0, 12.5, 8.6] : [0, 5.8, 8.2]), [portrait]);
@@ -678,9 +701,10 @@ function CameraRig() {
     } else if (beat.kind === 'end') {
       c.setLookAt(0, 10.5, 5, 0, TABLE_Y, 0, true);
     }
-    const id = setTimeout(() => ref.current?.setLookAt(home[0], home[1], home[2], 0, TABLE_Y + 0.3, 0, true), beat.kind === 'end' ? 6000 : 2600);
-    return () => clearTimeout(id);
+    clearTimeout(homeTimer.current);
+    homeTimer.current = setTimeout(() => ref.current?.setLookAt(home[0], home[1], home[2], 0, TABLE_Y + 0.3, 0, true), beat.kind === 'end' ? 6000 : 2400);
   }, [beat, room.seatCount, home, portrait, me]);
+  useEffect(() => () => clearTimeout(homeTimer.current), []);
 
   return <CameraControls ref={ref} minPolarAngle={0.25} maxPolarAngle={1.3} minDistance={3.5} maxDistance={16} smoothTime={0.35} truckSpeed={0} onStart={() => (userTouched.current = performance.now())} />;
 }
@@ -693,7 +717,7 @@ export default function Scene() {
   const lowPower = typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 8) < 6;
   const n = room.seatCount;
   const seats = Array.from({ length: n }, (_, i) => i);
-  const seatHead = (s: number) => ringPos(seatAngle(s, me, n), SEAT_R, 1.55);
+  const seatHead = (s: number) => ringPos(seatAngle(s, me, n), SEAT_R, HEAD_Y);
   const lookAt = (k: number) => {
     if (k < 0) return seatHead(-1 - k);
     if (k >= n) return null;
@@ -708,12 +732,7 @@ export default function Scene() {
         <hemisphereLight args={['#ffe2c0', '#2a160c', 0.45]} />
         <spotLight position={[0, 9, 1]} angle={0.6} penumbra={0.85} intensity={150} color="#ffe8c8" castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} />
         <directionalLight position={[-6, 6, 6]} intensity={0.5} color="#bcd4ff" />
-        <Environment resolution={256}>
-          <Lightformer intensity={1.4} position={[0, 6, -8]} scale={[12, 4, 1]} color="#ffd9a8" />
-          <Lightformer intensity={0.9} position={[-8, 2, 0]} rotation-y={Math.PI / 2} scale={[8, 3, 1]} color="#ff9b54" />
-          <Lightformer intensity={0.6} position={[8, 3, 2]} rotation-y={-Math.PI / 2} scale={[8, 3, 1]} color="#8ab6ff" />
-          <Lightformer form="ring" intensity={2} position={[0, 8, 0]} rotation-x={Math.PI / 2} scale={4} color="#fff" />
-        </Environment>
+        <Environment files="/hdr/fireplace_1k.hdr" environmentIntensity={0.8} />
         <Room />
         <Sparkles count={60} scale={[18, 8, 18]} position={[0, 4, 0]} size={2.2} speed={0.2} color="#fff4d6" opacity={0.6} />
         {seats.map((s) => (

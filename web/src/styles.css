@@ -405,3 +405,4 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 }
 .actionbar .emotes { bottom: max(16px, env(safe-area-inset-bottom)); }
 @media (max-width: 760px) { .actionbar .emotes { bottom: auto; } }
+.gift-label.mine { transform: scale(.62); transform-origin: 50% 100%; border-color: rgba(255,209,102,.6); }

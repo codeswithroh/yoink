@@ -1,17 +1,19 @@
-// A seated player: knit sweater, mittens, expressive face, a hat that matches their dashboard avatar.
-// Reacts to the game (thinking, grabbing, getting robbed, cheering) and to snowballs.
-import { Html } from '@react-three/drei';
+// A seated player: the CC0 "RobotExpressive" model (Tomás Laulhé / Quaternius), tinted per seat,
+// with a festive hat. Plays real skeletal animations for game events and sets facial morphs for moods.
+import { Html, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as R from '../game/rules';
-import { EMOJI, SEAT_COLORS, YOINK_MS, useGame } from '../game/store';
-import { faceTexture, knitTexture, type Mood } from './textures';
+import { EMOJI, LID_POP_MS, SEAT_COLORS, YOINK_MS, useGame } from '../game/store';
 import { ME, useFx } from './fx';
 import { playClick } from '../audio/sfx';
 
-export const SKIN = ['#f6d1b5', '#e8b48f', '#c98d62', '#8d5a3b', '#f3c9a4', '#a86b45', '#ffd9bd', '#d79f78'];
-const ACCENT = ['#fff4e4', '#17482f', '#fff4e4', '#c8102e', '#fff4e4', '#1f3f8a', '#fff4e4', '#17482f'];
+const ROBOT = '/models/robot.glb';
+useGLTF.preload(ROBOT);
+const HEIGHT = 2.05;
+export const HEAD_Y = 1.75;
 
 function Hat({ k }: { k: number }) {
   const red = '#d0142f';
@@ -155,255 +157,261 @@ function Hat({ k }: { k: number }) {
   }
 }
 
-function Chair() {
-  return (
-    <group position={[0, 0, 0.22]}>
-      <mesh position={[0, 0.45, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.8, 0.08, 0.7]} />
-        <meshStandardMaterial color="#6b3f22" roughness={0.6} />
-      </mesh>
-      <mesh position={[0, 0.95, 0.32]} castShadow>
-        <boxGeometry args={[0.8, 0.9, 0.08]} />
-        <meshStandardMaterial color="#5a321a" roughness={0.6} />
-      </mesh>
-      <mesh position={[0, 1.4, 0.32]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.06, 0.06, 0.86, 12]} />
-        <meshStandardMaterial color="#5a321a" roughness={0.6} />
-      </mesh>
-      {[
-        [-0.34, -0.28],
-        [0.34, -0.28],
-        [-0.34, 0.3],
-        [0.34, 0.3],
-      ].map(([x, z]) => (
-        <mesh key={`${x}${z}`} position={[x, 0.22, z]}>
-          <cylinderGeometry args={[0.035, 0.035, 0.45, 8]} />
-          <meshStandardMaterial color="#4a2814" />
-        </mesh>
-      ))}
-    </group>
-  );
-}
 
-const lerp = THREE.MathUtils.lerp;
+type Mood = 'idle' | 'shock' | 'sad' | 'smug' | 'happy';
+const MORPH: Record<Mood, [number, number, number]> = { idle: [0, 0, 0], happy: [0, 0, 0], shock: [0, 1, 0], sad: [0, 0, 1], smug: [0.55, 0, 0] };
 
 export default function Character({ seat, pos, angle, lookAt }: { seat: number; pos: THREE.Vector3; angle: number; lookAt: (s: number) => THREE.Vector3 | null }) {
+  const gltf = useGLTF(ROBOT);
   const room = useGame((s) => s.room);
   const me = useGame((s) => s.me);
   const beat = useGame((s) => s.beat);
   const emotes = useGame((s) => s.emotes);
   const hits = useFx((s) => s.hits[seat] ?? 0);
   const throwAt = useFx((s) => s.throwAt);
-  const avatar = ((room.avatars[seat] ?? seat) % 8 + 8) % 8;
+  const avatar = (((room.avatars[seat] ?? seat) % 8) + 8) % 8;
   const color = SEAT_COLORS[seat % SEAT_COLORS.length];
-  const skin = SKIN[avatar];
-  const knit = useMemo(() => knitTexture(color, ACCENT[avatar]), [color, avatar]);
-  const faces = useMemo(() => Object.fromEntries((['idle', 'happy', 'smug', 'shock', 'sad', 'think', 'blink'] as Mood[]).map((m) => [m, faceTexture(skin, m)])) as unknown as Record<Mood, THREE.Texture>, [skin]);
+
+  const rig = useMemo(() => {
+    const scene = SkeletonUtils.clone(gltf.scene) as THREE.Object3D;
+    let face: THREE.Mesh | null = null;
+    let headBone: THREE.Object3D | null = null;
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) {
+        m.castShadow = true;
+        const src = m.material as THREE.MeshStandardMaterial;
+        const mat = new THREE.MeshPhysicalMaterial({ color: src.color, roughness: 0.32, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.18 });
+        if (src.name === 'Main') mat.color = new THREE.Color(color);
+        if (src.name === 'Grey') mat.color = new THREE.Color('#e9e4dc');
+        if (src.name === 'Black') {
+          mat.color = new THREE.Color('#15110e');
+          mat.roughness = 0.15;
+        }
+        m.material = mat;
+        if (m.morphTargetDictionary && 'Sad' in m.morphTargetDictionary) face = m;
+      }
+      if ((o as THREE.Bone).isBone && o.name === 'Head') headBone = o;
+    });
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(scene, true);
+    const scale = HEIGHT / (box.max.y - box.min.y || 1);
+    return { scene, face: face as THREE.Mesh | null, headBone: headBone as THREE.Object3D | null, scale };
+  }, [gltf, color]);
+
+  const mixer = useMemo(() => new THREE.AnimationMixer(rig.scene), [rig]);
+  const actions = useMemo(() => Object.fromEntries(gltf.animations.map((c) => [c.name, mixer.clipAction(c)])) as Record<string, THREE.AnimationAction>, [gltf, mixer]);
+  const base = useRef('Idle');
+  const shot = useRef<THREE.AnimationAction | null>(null);
+  const back = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const mood = useRef<Mood>('idle');
+  const moodUntil = useRef(0);
+
+  const setBase = (name: string) => {
+    const next = actions[name];
+    if (!next) return;
+    const prev = actions[base.current];
+    base.current = name;
+    if (shot.current) return;
+    next.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(0.3).play();
+    if (prev && prev !== next) prev.fadeOut(0.3);
+  };
+  const play = (name: string, holdMs?: number) => {
+    const a = actions[name];
+    if (!a) return;
+    clearTimeout(back.current);
+    const from = shot.current ?? actions[base.current];
+    a.reset().setLoop(THREE.LoopOnce, 1);
+    a.clampWhenFinished = true;
+    a.fadeIn(0.2).play();
+    if (from && from !== a) from.fadeOut(0.2);
+    shot.current = a;
+    const ms = holdMs ?? a.getClip().duration * 1000 - 150;
+    back.current = setTimeout(() => {
+      if (shot.current !== a) return;
+      shot.current = null;
+      const b = actions[base.current];
+      b.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(0.4).play();
+      a.fadeOut(0.4);
+    }, ms);
+  };
+  const feel = (m: Mood, ms = 1600) => {
+    mood.current = m;
+    moodUntil.current = performance.now() + ms;
+  };
+
+  useEffect(() => {
+    actions.Idle?.reset().play();
+    actions.Idle?.setEffectiveTimeScale(0.8 + ((seat * 37) % 10) / 25);
+    return () => {
+      clearTimeout(back.current);
+      mixer.stopAllAction();
+    };
+  }, [actions, mixer, seat]);
+
+  // turn starts
+  const active = room.status === 'live' && room.actor === seat;
+  useEffect(() => {
+    if (active && !beat) play('Wave');
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // opening, yoinking, being yoinked
+  useEffect(() => {
+    if (!beat) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    if (beat.kind === 'pick' && beat.actor === seat) {
+      const tier = beat.tier;
+      timers.push(
+        setTimeout(() => {
+          if (tier === 'grail') {
+            play('Jump');
+            feel('shock', 1200);
+          } else if (tier === 'rare') {
+            play('ThumbsUp');
+            feel('happy');
+          } else if (tier === 'common') play('Yes');
+          else {
+            play('No');
+            feel('sad', 2000);
+          }
+        }, LID_POP_MS[tier] + 80),
+      );
+    }
+    if (beat.kind === 'yoink' && beat.actor === seat) {
+      play('Punch');
+      feel('smug', YOINK_MS + 1200);
+      timers.push(setTimeout(() => play('ThumbsUp'), YOINK_MS));
+    }
+    if (beat.kind === 'yoink' && beat.victim === seat) {
+      timers.push(
+        setTimeout(() => {
+          play('No');
+          feel('shock', 700);
+          timers.push(setTimeout(() => feel('sad', 2200), 700));
+        }, YOINK_MS * 0.6),
+      );
+    }
+    return () => timers.forEach(clearTimeout);
+  }, [beat?.t0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // snowball to the face
+  useEffect(() => {
+    if (!hits) return;
+    play('Death', 900);
+    feel('shock', 900);
+  }, [hits]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // emotes
+  const lastEmote = emotes.filter((e) => e.seat === seat).at(-1);
+  useEffect(() => {
+    if (!lastEmote) return;
+    const k = lastEmote.kind;
+    if (k === 'laugh') {
+      play('Yes');
+      feel('happy');
+    } else if (k === 'shock') {
+      play('Jump');
+      feel('shock');
+    } else if (k === 'fire') play('ThumbsUp');
+    else play('Wave');
+  }, [lastEmote?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // end of table
+  useEffect(() => {
+    if (room.status !== 'ended') {
+      if (base.current !== 'Idle') setBase('Idle');
+      return;
+    }
+    const id = setTimeout(() => {
+      if (room.winner === seat) setBase('Dance');
+      else if (room.finalUsd[seat] < R.SEAT_USD_MICRO) {
+        play('No');
+        feel('sad', 6000);
+      } else play('Yes');
+    }, 1200);
+    return () => clearTimeout(id);
+  }, [room.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const body = useRef<THREE.Group>(null!);
-  const head = useRef<THREE.Group>(null!);
-  const armL = useRef<THREE.Group>(null!);
-  const armR = useRef<THREE.Group>(null!);
-  const faceMat = useRef<THREE.MeshStandardMaterial>(null!);
+  const hat = useRef<THREE.Group>(null!);
   const ring = useRef<THREE.Mesh>(null!);
-  const snow = useRef<THREE.Group>(null!);
-  const mood = useRef<Mood>('idle');
-  const blinkAt = useRef(2000 + Math.random() * 3000);
-
-  const active = room.status === 'live' && room.actor === seat;
-  const isThief = beat?.kind === 'yoink' && beat.actor === seat;
-  const isVictim = beat?.kind === 'yoink' && beat.victim === seat;
-  const opening = beat?.kind === 'pick' && beat.actor === seat;
-  const winner = room.status === 'ended' && room.winner === seat;
-  const lastEmote = emotes.filter((e) => e.seat === seat).at(-1);
+  const root = useRef<THREE.Group>(null!);
+  const tmp = useMemo(() => ({ v: new THREE.Vector3(), q: new THREE.Quaternion(), pq: new THREE.Quaternion(), up: new THREE.Vector3() }), []);
 
   useFrame((st, dt) => {
-    const t = st.clock.elapsedTime;
+    mixer.update(Math.min(dt, 0.05));
     const now = performance.now();
-    const sinceHit = now - hits;
-    const bk = beat ? now - beat.t0 : 1e9;
-    let m: Mood = 'idle';
-    let bodyY = Math.sin(t * 1.8 + seat) * 0.02;
-    let lean = 0;
-    let lx = 0.35, lz = -0.22, rx = 0.35, rz = 0.22; // arm rotations: +x swings forward, -z/+z swings the left/right arm out
-    let headTilt = Math.sin(t * 0.7 + seat * 2) * 0.06;
-
-    if (active && !beat) {
-      m = 'think';
-      rx = 2.2;
-      rz = -0.55;
-      headTilt = 0.18;
+    const t = st.clock.elapsedTime;
+    if (now > moodUntil.current) mood.current = room.status === 'ended' && room.winner === seat ? 'happy' : 'idle';
+    if (rig.face?.morphTargetInfluences) {
+      const target = MORPH[mood.current];
+      for (let i = 0; i < 3; i++) rig.face.morphTargetInfluences[i] = THREE.MathUtils.damp(rig.face.morphTargetInfluences[i], target[i], 10, dt);
     }
-    if (opening) {
-      m = bk < 900 ? 'think' : 'happy';
-      const clap = Math.sin(now / 55) * 0.25;
-      lx = rx = 1.2;
-      lz = 0.55 + clap;
-      rz = -0.55 - clap;
-      lean = 0.15;
-    }
-    if (isThief) {
-      m = 'smug';
-      const k = Math.min(1, bk / 350);
-      const back = Math.max(0, (bk - 700) / 600);
-      rx = lerp(0.3, 1.6, k) - back * 1.2;
-      lean = 0.35 * k - back * 0.3;
-    }
-    if (isVictim) {
-      const k = bk - YOINK_MS * 0.7;
-      if (k > 0) {
-        m = k < 900 ? 'shock' : 'sad';
-        lx = rx = 2.9;
-        lz = -0.3;
-        rz = 0.3;
-        if (k < 500) bodyY += Math.sin((k / 500) * Math.PI) * 0.4;
-      }
-    }
-    if (room.status === 'ended') {
-      if (winner) {
-        m = 'happy';
-        lx = rx = 2.8 + Math.sin(t * 8) * 0.25;
-        lz = -0.35;
-        rz = 0.35;
-        bodyY += Math.abs(Math.sin(t * 5)) * 0.22;
-      } else if (beat?.kind !== 'end' || bk > 1500) m = room.finalUsd[seat] >= R.SEAT_USD_MICRO ? 'smug' : 'sad';
-    }
-    if (lastEmote && now - lastEmote.t0 < 1500) {
-      m = lastEmote.kind === 'shock' ? 'shock' : 'happy';
-      if (lastEmote.kind === 'clap') {
-        lx = rx = 1.3;
-        lz = 0.5 + Math.sin(now / 60) * 0.25;
-        rz = -0.5 - Math.sin(now / 60) * 0.25;
-      }
-    }
-    if (sinceHit < 1300) {
-      m = sinceHit < 600 ? 'shock' : 'smug';
-      headTilt = -0.5 * Math.max(0, 1 - sinceHit / 500);
-    }
-    if (m === 'idle' && now % 5000 > blinkAt.current && now % 5000 < blinkAt.current + 130) m = 'blink';
-
-    if (m !== mood.current && faceMat.current) {
-      mood.current = m;
-      faceMat.current.map = faces[m];
-    }
-
-    body.current.position.y = THREE.MathUtils.damp(body.current.position.y, bodyY, 14, dt);
-    body.current.rotation.x = THREE.MathUtils.damp(body.current.rotation.x, lean, 8, dt);
-    armL.current.rotation.x = THREE.MathUtils.damp(armL.current.rotation.x, lx, 10, dt);
-    armL.current.rotation.z = THREE.MathUtils.damp(armL.current.rotation.z, lz, 10, dt);
-    armR.current.rotation.x = THREE.MathUtils.damp(armR.current.rotation.x, rx, 10, dt);
-    armR.current.rotation.z = THREE.MathUtils.damp(armR.current.rotation.z, rz, 10, dt);
-
-    // look at whatever is happening
+    // turn toward the action
     const focus = beat ? lookAt(beat.box) : room.status === 'live' && room.actor !== seat ? lookAt(-1 - room.actor) : null;
     let yaw = 0;
-    if (focus) {
-      const local = body.current.worldToLocal(focus.clone());
-      yaw = THREE.MathUtils.clamp(Math.atan2(-local.x, -local.z), -0.9, 0.9);
+    if (focus && root.current) {
+      const local = root.current.worldToLocal(tmp.v.copy(focus));
+      yaw = THREE.MathUtils.clamp(Math.atan2(-local.x, -local.z), -0.7, 0.7);
     }
-    head.current.rotation.y = THREE.MathUtils.damp(head.current.rotation.y, yaw, 6, dt);
-    head.current.rotation.x = THREE.MathUtils.damp(head.current.rotation.x, headTilt, 8, dt);
-    head.current.rotation.z = Math.sin(t * 1.3 + seat) * 0.04;
-
+    body.current.rotation.y = THREE.MathUtils.damp(body.current.rotation.y, yaw, 4, dt);
+    // hat follows the head bone
+    if (rig.headBone && hat.current) {
+      rig.headBone.getWorldPosition(tmp.v);
+      rig.headBone.getWorldQuaternion(tmp.q);
+      tmp.up.set(0, 1, 0).applyQuaternion(tmp.q).multiplyScalar(0.36);
+      tmp.v.add(tmp.up);
+      hat.current.parent!.worldToLocal(tmp.v);
+      hat.current.position.copy(tmp.v);
+      hat.current.parent!.getWorldQuaternion(tmp.pq);
+      hat.current.quaternion.copy(tmp.pq.invert().multiply(tmp.q));
+    }
     if (ring.current) {
       ring.current.rotation.z = t * 1.5;
       const s = active ? 1 + Math.sin(t * 6) * 0.05 : 0.001;
       ring.current.scale.setScalar(THREE.MathUtils.lerp(ring.current.scale.x, s, 0.2));
     }
-    if (snow.current) {
-      snow.current.visible = sinceHit < 1600;
-      snow.current.scale.setScalar(sinceHit < 1600 ? Math.min(1, sinceHit / 80) * (sinceHit > 1200 ? 1 - (sinceHit - 1200) / 400 : 1) : 0.001);
-    }
   });
 
   const hidden = seat === me;
   return (
-    <group position={pos} rotation={[0, angle, 0]}>
+    <group ref={root} position={pos} rotation={[0, angle, 0]}>
       <mesh ref={ring} position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.66, 0.045, 8, 48]} />
+        <torusGeometry args={[0.7, 0.045, 8, 48]} />
         <meshStandardMaterial color={color} emissive={color} emissiveIntensity={3} toneMapped={false} />
       </mesh>
-      <group visible={!hidden}>
-        <Chair />
+      <group ref={body} visible={!hidden}>
         <group
-          ref={body}
           onClick={(e) => {
             if (hidden) return;
             e.stopPropagation();
             playClick();
             throwAt(ME, seat);
-            if (room.bots[seat] && Math.random() < 0.65) setTimeout(() => throwAt(seat, ME), 900 + Math.random() * 700);
+            if (room.bots[seat] && Math.random() < 0.65) setTimeout(() => throwAt(seat, ME), 1000 + Math.random() * 700);
           }}
           onPointerOver={() => !hidden && (document.body.style.cursor = 'crosshair')}
           onPointerOut={() => (document.body.style.cursor = 'default')}
         >
-          {/* torso */}
-          <mesh position={[0, 0.82, 0]} castShadow>
-            <capsuleGeometry args={[0.34, 0.42, 8, 20]} />
-            <meshStandardMaterial map={knit} roughness={0.95} />
+          <primitive object={rig.scene} scale={rig.scale} rotation={[0, Math.PI, 0]} />
+          <mesh position={[0, HEIGHT / 2, 0]} visible={false}>
+            <cylinderGeometry args={[0.55, 0.55, HEIGHT, 8]} />
           </mesh>
-          {/* scarf */}
-          <mesh position={[0, 1.13, 0]} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.21, 0.075, 10, 24]} />
-            <meshStandardMaterial color={ACCENT[(avatar + 3) % 8] === '#fff4e4' ? '#c8102e' : ACCENT[(avatar + 3) % 8]} roughness={1} />
-          </mesh>
-          <mesh position={[0.12, 0.92, -0.25]} rotation={[0.2, 0, 0.15]}>
-            <boxGeometry args={[0.11, 0.32, 0.05]} />
-            <meshStandardMaterial color={ACCENT[(avatar + 3) % 8] === '#fff4e4' ? '#c8102e' : ACCENT[(avatar + 3) % 8]} roughness={1} />
-          </mesh>
-          {/* arms pivot at the shoulders; mittens at the ends */}
-          {[
-            [armL, -1],
-            [armR, 1],
-          ].map(([ref, s]) => (
-            <group key={s as number} ref={ref as React.RefObject<THREE.Group>} position={[(s as number) * 0.38, 1.02, 0]}>
-              <mesh position={[0, -0.24, 0]} castShadow>
-                <capsuleGeometry args={[0.095, 0.3, 6, 12]} />
-                <meshStandardMaterial map={knit} roughness={0.95} />
-              </mesh>
-              <mesh position={[0, -0.47, 0]} castShadow>
-                <sphereGeometry args={[0.11, 14, 14]} />
-                <meshStandardMaterial color={ACCENT[avatar] === '#fff4e4' ? '#fff4e4' : ACCENT[avatar]} roughness={1} />
-              </mesh>
-            </group>
-          ))}
-          {/* head */}
-          <group ref={head} position={[0, 1.5, 0]}>
-            <mesh castShadow>
-              <sphereGeometry args={[0.32, 40, 28]} />
-              <meshStandardMaterial ref={faceMat} map={faces.idle} roughness={0.75} />
-            </mesh>
-            {[-1, 1].map((s) => (
-              <mesh key={s} position={[s * 0.31, -0.02, 0]}>
-                <sphereGeometry args={[0.07, 12, 12]} />
-                <meshStandardMaterial color={skin} roughness={0.75} />
-              </mesh>
-            ))}
-            <mesh position={[0, -0.02, -0.315]}>
-              <sphereGeometry args={[0.045, 12, 12]} />
-              <meshStandardMaterial color={skin} roughness={0.6} />
-            </mesh>
-            <Hat k={avatar} />
-            <group ref={snow} position={[0.05, 0.05, -0.3]} visible={false}>
-              {[
-                [0, 0, 0, 0.11],
-                [0.1, 0.06, 0.02, 0.07],
-                [-0.09, -0.05, 0.02, 0.08],
-                [0.05, -0.1, 0.03, 0.06],
-                [-0.05, 0.1, 0.03, 0.05],
-              ].map(([x, y, z, r], i) => (
-                <mesh key={i} position={[x, y, z]}>
-                  <sphereGeometry args={[r, 10, 10]} />
-                  <meshStandardMaterial color="#fff" roughness={1} />
-                </mesh>
-              ))}
-            </group>
-          </group>
-          {!hidden && <Html position={[0, 2.25, 0]} center distanceFactor={9} zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+        </group>
+        <group ref={hat} scale={0.95}>
+          <Hat k={avatar} />
+        </group>
+        {!hidden && (
+          <Html position={[0, HEIGHT + 0.55, 0]} center distanceFactor={9} zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
             <div className={`ntag ${active ? 'on' : ''}`} style={{ ['--c' as string]: color }}>
               <i />
               {room.names[seat]}
-              {active && !beat && <span className="dots"><b /><b /><b /></span>}
+              {active && !beat && (
+                <span className="dots">
+                  <b />
+                  <b />
+                  <b />
+                </span>
+              )}
               {room.status === 'ended' && <em>${(room.finalUsd[seat] / 1e6).toFixed(2)}</em>}
             </div>
             {lastEmote && performance.now() - lastEmote.t0 < 1600 && (
@@ -411,8 +419,8 @@ export default function Character({ seat, pos, angle, lookAt }: { seat: number; 
                 {EMOJI[lastEmote.kind]}
               </div>
             )}
-          </Html>}
-        </group>
+          </Html>
+        )}
       </group>
     </group>
   );

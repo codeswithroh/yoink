@@ -103,7 +103,7 @@ interface GameState {
 
 let toastId = 0;
 /** Your own yoinks this game, for XP and quests. */
-const tally = { yoinks: 0, yoinked: 0 };
+export const tally = { yoinks: 0, yoinked: 0, calls: 0, hits: 0 };
 let botTimer: ReturnType<typeof setTimeout> | null = null;
 let lastSecond = -1;
 
@@ -189,7 +189,7 @@ export const useGame = create<GameState>((set, get) => {
     const { room, me, mode } = get();
     if (mode === 'chain') return chainBots();
     if (mode !== 'practice' || room.status !== 'live' || room.actor === me || room.pendingBox !== R.NONE) return;
-    const delay = 1400 + Math.random() * 2600;
+    const delay = 900 + Math.random() * 1100;
     botTimer = setTimeout(() => {
       const s = get();
       if (s.room.status !== 'live' || s.room.actor === s.me || s.beat) {
@@ -254,10 +254,12 @@ export const useGame = create<GameState>((set, get) => {
         symbol: R.assetOf(room.asset[myBox])?.symbol ?? '?',
         yoinks: tally.yoinks,
         yoinked: tally.yoinked,
+        calls: tally.calls,
+        hits: tally.hits,
         rank,
       });
     }
-    tally.yoinks = tally.yoinked = 0;
+    tally.yoinks = tally.yoinked = tally.calls = tally.hits = 0;
     // Publish the randomness and re-derive every box against the commitment.
     let verify: GameState['verify'] = null;
     if (room.randomness) {
@@ -518,7 +520,7 @@ export const useGame = create<GameState>((set, get) => {
 
     startPractice: (players) => {
       chainCtx.anchor = get().priceSource === 'oracle' ? [...get().prices] : null;
-      tally.yoinks = tally.yoinked = 0;
+      tally.yoinks = tally.yoinked = tally.calls = tally.hits = 0;
       useProgress.setState({ lastReward: null });
       const n = Math.max(2, Math.min(R.MAX_SEATS, players));
       const room = R.emptyRoom();

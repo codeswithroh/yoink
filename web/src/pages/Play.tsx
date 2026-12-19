@@ -1,8 +1,9 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as R from '../game/rules';
 import { EMOJI, SEAT_COLORS, startTicker, useGame } from '../game/store';
 import { initAudio, isMuted, setMuted } from '../audio/sfx';
+import { Coach, Floats, Keys, Predict, Rewards, Splat, TurnSplash } from './PlayHud';
 
 const Scene = lazy(() => import('../scene/Scene'));
 
@@ -122,32 +123,20 @@ function SealedChip() {
 }
 
 function ActionBar() {
-  const room = useGame((s) => s.room);
-  const me = useGame((s) => s.me);
-  const selected = useGame((s) => s.selected);
-  const beat = useGame((s) => s.beat);
-  const prices = useGame((s) => s.prices);
-  const act = useGame((s) => s.act);
   const emote = useGame((s) => s.emote);
-  const mine = room.status === 'live' && room.actor === me && !beat;
-  let label = mine ? 'Tap a box or a gift' : 'Waiting…';
-  if (mine && selected >= 0) {
-    label = R.isSealed(room, selected) ? `Open box ${selected + 1}` : `Yoink ${R.assetOf(room.asset[selected]).symbol} · $${R.valueOf(room, selected, prices).toFixed(2)}`;
-  }
   return (
     <div className="actionbar">
       <div className="emotes">
         {(Object.keys(EMOJI) as (keyof typeof EMOJI)[]).map((k) => (
-          <button key={k} onClick={() => emote(k)} aria-label={k}>
+          <button key={k} onClick={() => emote(k)} aria-label={k} data-tip={`React ${EMOJI[k]}`}>
             {EMOJI[k]}
           </button>
         ))}
       </div>
-      {room.status === 'live' && (
-        <button className={`cta ${mine && selected >= 0 ? (R.isSealed(room, selected) ? 'cta-open' : 'cta-yoink') : mine ? 'cta-idle cta-prompt' : 'cta-idle'}`} disabled={!mine || selected < 0} onClick={() => act(selected)}>
-          {label}
-        </button>
-      )}
+      <div className="hud-center">
+        <Coach />
+        <Predict />
+      </div>
     </div>
   );
 }
@@ -296,7 +285,6 @@ function Claim() {
 
 function Results() {
   const room = useGame((s) => s.room);
-  const me = useGame((s) => s.me);
   const mode = useGame((s) => s.mode);
   const roomId = useGame((s) => s.roomId);
   const verify = useGame((s) => s.verify);
@@ -307,52 +295,23 @@ function Results() {
   const [show, setShow] = useState(false);
   useEffect(() => {
     if (room.status !== 'ended') return setShow(false);
-    const id = setTimeout(() => setShow(true), 3200);
+    const id = setTimeout(() => setShow(true), 2600);
     return () => clearTimeout(id);
   }, [room.status]);
   if (!show) return null;
-  const rows = Array.from({ length: room.seatCount }, (_, s) => ({ s, v: room.finalUsd[s] / 1e6, b: R.giftOf(room, s) })).sort((a, b) => b.v - a.v);
-  const robbed = [...Array(room.seatCount).keys()].map((s) => ({ s, n: 0 }));
-  void robbed;
-  const won = room.winner === me;
-  const myV = me >= 0 ? room.finalUsd[me] / 1e6 : 0;
   return (
-    <div className="results">
-      <div className="results-card">
-        <div className="results-head">{won ? 'You took the best gift' : `${room.names[room.winner]} took the best gift`}</div>
-        {me >= 0 && <div className="results-big">
-          ${myV.toFixed(2)} <span className={myV >= 5 ? 'up' : 'down'}>{myV >= 5 ? '+' : ''}{(((myV - 5) / 5) * 100).toFixed(0)}% vs $5 seat</span>
-        </div>}
-        <ol className="results-list">
-          {rows.map((r, i) => (
-            <li key={r.s} className={r.s === me ? 'me' : ''}>
-              <span>{i === 0 ? '👑' : i + 1}</span>
-              <span>{r.s === me ? 'You' : room.names[r.s]}</span>
-              <span style={{ color: R.assetOf(room.asset[r.b]).color }}>{R.assetOf(room.asset[r.b]).symbol}</span>
-              <b>${r.v.toFixed(2)}</b>
-            </li>
-          ))}
-        </ol>
-        {verify && (
-          <div className={`verify ${verify.ok ? 'ok' : 'bad'}`}>
-            <div>{verify.ok ? '✓ Every box re-derived from the published randomness matches the commitment posted before the first box opened.' : '✕ Commitment mismatch'}</div>
-            <code>
-              {mode === 'chain' ? (rng === 'tee' ? 'dealt from TEE entropy (VRF timed out) · ' : 'dealt by MagicBlock VRF · ') : ''}
-              commit {verify.commitment.slice(0, 16)}… · rand {verify.randomness.slice(0, 16)}…
-            </code>
-          </div>
-        )}
-        {mode === 'chain' && <Claim />}
-        <div className="results-actions">
-          <button className="cta cta-open" onClick={() => start(room.seatCount)}>
-            Play again
-          </button>
-          <Link className="btn-ghost" to="/app">
-            Dashboard
-          </Link>
+    <Rewards onAgain={() => start(room.seatCount)}>
+      {verify && (
+        <div className={`verify ${verify.ok ? 'ok' : 'bad'}`}>
+          <div>{verify.ok ? '✓ Fair deal: every box matches the commitment posted before the first box opened.' : '✕ Commitment mismatch'}</div>
+          <code>
+            {mode === 'chain' ? (rng === 'tee' ? 'dealt from TEE entropy (VRF timed out) · ' : 'dealt by MagicBlock VRF · ') : ''}
+            commit {verify.commitment.slice(0, 16)}… · rand {verify.randomness.slice(0, 16)}…
+          </code>
         </div>
-      </div>
-    </div>
+      )}
+      {mode === 'chain' && <Claim />}
+    </Rewards>
   );
 }
 
@@ -424,6 +383,10 @@ export default function Play() {
       <SealedChip />
       <ActionBar />
       <Toasts />
+      <Floats />
+      <Splat />
+      <TurnSplash />
+      <Keys />
       <Results />
       {!armed && mode === 'idle' && (
         <div className="gate" onClick={begin}>
@@ -461,7 +424,7 @@ export default function Play() {
             </ol>
             {gateError && <div className="chain-status bad">{gateError}</div>}
             <button className="cta cta-open">Sit down</button>
-            <div className="gate-hint">Drag to orbit · scroll or pinch to zoom · tap twice to act</div>
+            <div className="gate-hint">Tap a box to open it · tap a gift to yoink it · tap a player to throw a snowball</div>
           </div>
         </div>
       )}

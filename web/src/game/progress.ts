@@ -165,7 +165,7 @@ export function liveStreak(s: ProgressData['streak']) {
 
 interface ProgressState extends ProgressData {
   lastReward: Reward | null;
-  recordGame: (g: Omit<GameRecord, 'xp' | 'tier'> & { usdMicro: number }) => Reward;
+  recordGame: (g: Omit<GameRecord, 'xp' | 'tier'> & { usdMicro: number; calls?: number; hits?: number }) => Reward;
   claimQuest: (id: string) => void;
   setAvatar: (i: number) => void;
   setSound: (on: boolean) => void;
@@ -201,6 +201,8 @@ export const useProgress = create<ProgressState>((set, get) => ({
     const tierXp = { dud: 0, common: 10, rare: 25, grail: 50 }[tier];
     if (tierXp) breakdown.push({ label: `${R.TIER_LABEL[tier]} gift`, xp: tierXp });
     if (input.mode === 'chain') breakdown.push({ label: 'On chain', xp: 30 });
+    if (input.calls) breakdown.push({ label: `${input.calls} right call${input.calls > 1 ? 's' : ''}`, xp: input.calls * 10 });
+    if (input.hits) breakdown.push({ label: `${input.hits} snowball hit${input.hits > 1 ? 's' : ''}`, xp: Math.min(input.hits, 5) * 2 });
     let xp = breakdown.reduce((a, b) => a + b.xp, 0);
     const mult = 1 + Math.min(streak.days - 1, 6) * 0.05;
     if (mult > 1) {
@@ -208,7 +210,10 @@ export const useProgress = create<ProgressState>((set, get) => ({
       breakdown.push({ label: `${streak.days}-day streak`, xp: bonus });
       xp += bonus;
     }
-    const game: GameRecord = { ...input, tier, xp };
+    const { calls: _c, hits: _h, ...rest } = input;
+    void _c;
+    void _h;
+    const game: GameRecord = { ...rest, tier, xp };
 
     const qs = questsFor(today).map((def) => {
       const before = quests.progress[def.id] ?? 0;

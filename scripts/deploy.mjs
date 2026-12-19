@@ -1,6 +1,7 @@
 // Upload and deploy target/deploy/yoink.so through the upgradeable loader with plain RPC calls.
 // Needed because Solana CLI 2.2 can't parse SBPF v3 ELFs, and devnet now only accepts v3.
 //
+// Upgrades in place when the program already exists (buffer rent is refunded to the payer).
 // usage: node scripts/deploy.mjs <payer.json> <program-keypair.json> <buffer-keypair.json> <program.so>
 import { createRequire } from 'module';
 import fs from 'fs';
@@ -115,8 +116,27 @@ const after = (await c.getAccountInfo(buffer.publicKey)).data.subarray(37);
 if (!Buffer.from(after).equals(elf)) throw new Error('buffer does not match the ELF yet; run again to resume');
 console.log('buffer verified');
 
-// 3. deploy
+// 3. deploy, or upgrade when the program already exists
 const [programData] = PublicKey.findProgramAddressSync([program.publicKey.toBytes()], LOADER);
+if (await c.getAccountInfo(program.publicKey)) {
+  const up = new TransactionInstruction({
+    programId: LOADER,
+    data: Buffer.from([3, 0, 0, 0]),
+    keys: [
+      { pubkey: programData, isSigner: false, isWritable: true },
+      { pubkey: program.publicKey, isSigner: false, isWritable: true },
+      { pubkey: buffer.publicKey, isSigner: false, isWritable: true },
+      { pubkey: payer.publicKey, isSigner: false, isWritable: true },
+      { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
+      { pubkey: SYSVAR_CLOCK_PUBKEY, isSigner: false, isWritable: false },
+      { pubkey: payer.publicKey, isSigner: true, isWritable: false },
+    ],
+  });
+  const sig = await send([ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), up], [payer]);
+  if (await confirmAll([sig])) throw new Error('upgrade not confirmed');
+  console.log(`upgraded ${program.publicKey.toBase58()}: ${sig}`);
+  process.exit(0);
+}
 const deployData = Buffer.alloc(12);
 deployData.writeUInt32LE(2, 0);
 deployData.writeBigUInt64LE(BigInt(elf.length * 2), 4);

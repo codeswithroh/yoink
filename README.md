@@ -35,7 +35,12 @@ The game only works if the box contents are secret. On a public chain anyone cou
 | Turn | 15 s shot clock (19 s on the first turn) |
 | Yoink | the person you rob goes next and can't take it straight back |
 | Lock | a gift locks after 2 yoinks |
+| Last Call | once every box is open, each player in turn order gets one swap (or keeps). Then the bell rings at live prices |
 | Gifts | SOL, BTC, ETH, BONK, WIF, JUP, PENGU, POPCAT, priced from MagicBlock's oracle every slot |
+
+### Daily Deal
+
+One table a day that everyone plays: the same five boxes, the same four rivals and the same turn order, all derived from `sha256("yoink-daily-v1:" + date)`. The market is the only thing that differs between runs. Your first run is posted to a public board, which lives on Solana devnet as Memo transactions signed by the sponsor wallet (`web/server/daily.ts`), so any score can be checked in an explorer. The dashboard shows today's board, a daily streak and a countdown to the next deal.
 
 ---
 
@@ -46,7 +51,7 @@ The game only works if the box contents are secret. On a public chain anyone cou
 | **Private Ephemeral Rollup (TEE)** | `room` and `boxes` PDAs are delegated to the TEE validator. `boxes` gets a permission account with zero members, so its contents can't be read by anyone while the game runs. | `programs/yoink/src/lib.rs` `delegate_pda`, `init_permission` |
 | **VRF** | One request per game picks which token goes in which box, the grail and dud slots, and the turn order. Only the VRF program identity can call `callback_deal`. | `start`, `callback_deal` |
 | **Commitment** | `callback_deal` posts `sha256(randomness, assets, values, nonce, room)` to the public `room` account before any box opens. The randomness is published when the game ends, and the browser re-derives every box. | `logic.rs` `commitment`, `web/src/game/rules.ts` |
-| **Hydra crank** | One crank per table runs `tick` every 20 slots: it unwraps a pending pick and opens a box for a player whose clock ran out. If the VRF callback hasn't landed after a few seconds, it deals from TEE entropy instead and marks the game so (the results card says which). | `arm_crank`, `tick` |
+| **Hydra crank** | One crank per table runs `tick` every 20 slots: it unwraps a pending pick, opens a box for a player whose clock ran out (in Last Call it keeps their gift), and rings the bell at live prices when Last Call is over. If the VRF callback hasn't landed after a few seconds, it deals from TEE entropy instead and marks the game so (the results card says which). | `arm_crank`, `tick` |
 | **Oracle on the rollup** | Gift values come from the Pyth Lazer feeds MagicBlock keeps on the rollup. The program rejects prices older than 10 minutes. | `oracle.rs` |
 | **Commit + undelegate** | `settle` commits the finished room to Solana. `claim` reads the committed result and mints the gift as SPL tokens, once per seat per game. | `settle`, `claim`, `process_undelegation` |
 
@@ -144,3 +149,9 @@ Every sound is synthesized in the browser with the Web Audio API, no samples. Op
 - Devnet only. Gifts are devnet SPL tokens minted by the program, priced against real market feeds.
 - Four tables. A table in play can be watched but not joined.
 - Burner wallets live in `localStorage`. Clearing site data loses the wallet and its gifts.
+
+---
+
+## Credits
+
+3D players: Quaternius Animated Men and Women packs (CC0). Room props via poly.pizza: Santa Claus by J-Toastie, Christmas Tree by mehreen1919, Snowman by Dakota_Du, Christmas Stockings and Christmas Presents by MiniPoly (all CC-BY 3.0), Gingerbread Man by Polygonal Mind (CC0). Chair, HDRI and parquet from Poly Haven (CC0). Full list in `web/public/models/CREDITS.md`.

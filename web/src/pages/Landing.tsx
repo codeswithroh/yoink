@@ -272,8 +272,8 @@ function Hero() {
             Play now, no wallet
           </WipeLink>
         </Magnetic>
-        <WipeLink className="hx-sub" to="/play?players=5">
-          or practice against bots
+        <WipeLink className="hx-sub" to="/play?daily=1">
+          or play today’s Daily Deal
         </WipeLink>
       </div>
     </section>
@@ -325,7 +325,7 @@ const STEPS = [
   { icon: '🪑', t: 'Sit down', d: '2 to 8 seats. Each seat adds $5 of gifts to the pile, all sealed.', c: 'about 20 seconds' },
   { icon: '🎁', t: 'Open or yoink', d: 'On your turn, open a sealed box or take a gift someone already opened.', c: '15 s per turn' },
   { icon: '🫳', t: 'Get robbed, strike back', d: 'Whoever you rob goes next. They can’t take it straight back.', c: 'locks after 2 yoinks' },
-  { icon: '🪙', t: 'Keep what you hold', d: 'Prices move all game. When the last box opens, you mint the gift in your hands.', c: 'real SPL tokens' },
+  { icon: '🔔', t: 'Last call, then the bell', d: 'Once every box is open, each player gets one final swap. Then the bell rings and you mint the gift in your hands.', c: 'real SPL tokens' },
 ];
 
 function HowItWorks() {
@@ -722,6 +722,10 @@ function Invitation() {
         </div>
       </div>
       <div className="invite-alt" data-reveal>
+        <WipeLink className="link-u cream" to="/play?daily=1">
+          Today’s Daily Deal
+        </WipeLink>
+        <span aria-hidden>·</span>
         <WipeLink className="link-u cream" to="/play?players=5">
           Practice against bots
         </WipeLink>

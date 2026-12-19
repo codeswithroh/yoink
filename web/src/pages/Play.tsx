@@ -5,7 +5,7 @@ import * as Daily from '../game/daily';
 import * as R from '../game/rules';
 import { EMOJI, SEAT_COLORS, startTicker, useGame } from '../game/store';
 import { initAudio, isMuted, setMuted } from '../audio/sfx';
-import { Coach, Floats, Keys, Predict, Rewards, Splat, TurnSplash, DailyCard, LastCallSplash } from './PlayHud';
+import { Coach, Floats, Keys, Predict, Rewards, Splat, TurnSplash, Finale, YoinkedSplash, DailyCard, LastCallSplash } from './PlayHud';
 
 const Scene = lazy(() => import('../scene/Scene'));
 
@@ -311,7 +311,7 @@ function Results() {
   const [show, setShow] = useState(false);
   useEffect(() => {
     if (room.status !== 'ended') return setShow(false);
-    const id = setTimeout(() => setShow(true), 2600);
+    const id = setTimeout(() => setShow(true), 4400);
     return () => clearTimeout(id);
   }, [room.status]);
   if (!show) return null;
@@ -409,6 +409,8 @@ export default function Play() {
       <Splat />
       <TurnSplash />
       <LastCallSplash />
+      <YoinkedSplash />
+      <Finale />
       <Keys />
       <Results />
       {!gateGone && (

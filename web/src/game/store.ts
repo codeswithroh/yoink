@@ -90,6 +90,8 @@ interface GameState {
   name: string;
   /** Set while playing the Daily Deal (YYYY-MM-DD). */
   daily: string | null;
+  /** A bot about to yoink: which seat is eyeing which box (telegraphs the steal). */
+  eye: { seat: number; box: number } | null;
   dailyBoard: (Daily.Board & { official: boolean; mine: number; pending?: boolean }) | null;
   verify: { ok: boolean; commitment: string; randomness: string } | null;
 
@@ -194,17 +196,22 @@ export const useGame = create<GameState>((set, get) => {
     const { room, me, mode } = get();
     if (mode === 'chain') return chainBots();
     if (mode !== 'practice' || room.status !== 'live' || room.actor === me || room.pendingBox !== R.NONE) return;
-    const delay = 900 + Math.random() * 1100;
+    const plan = R.botMove(room, room.actor, get().prices);
+    const telegraph = plan.kind === 'yoink';
+    const delay = (telegraph ? 1500 : 900) + Math.random() * 1100 + (room.phase === 'last' ? 600 : 0);
+    if (telegraph) setTimeout(() => get().room.actor === room.actor && !get().beat && set({ eye: { seat: room.actor, box: plan.box } }), delay * 0.3);
     botTimer = setTimeout(() => {
       const s = get();
+      set({ eye: null });
       if (s.room.status !== 'live' || s.room.actor === s.me || s.beat) {
         if (s.beat) scheduleBot();
         return;
       }
-      const m = R.botMove(s.room, s.room.actor, s.prices);
+      const still = plan.kind === 'yoink' ? !R.canYoink(s.room, s.room.actor, plan.box) : plan.kind === 'pick' ? R.isSealed(s.room, plan.box) : true;
+      const m = still && s.room.actor === room.actor ? plan : R.botMove(s.room, s.room.actor, s.prices);
       if (m.kind === 'keep') s.keep();
       else s.act(m.box);
-    }, room.phase === 'last' ? delay + 600 : delay);
+    }, delay);
   };
 
   const startTurn = () => {
@@ -549,6 +556,7 @@ export const useGame = create<GameState>((set, get) => {
     name: localStorage.getItem('yoink.name') || '',
     verify: null,
     daily: null,
+    eye: null,
     dailyBoard: null,
 
     setName: (n) => {

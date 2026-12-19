@@ -296,6 +296,7 @@ function Gift({ b }: { b: number }) {
   const prices = useGame((s) => s.prices);
   const openPrice = useGame((s) => s.openPrice[b]);
   const act = useGame((s) => s.act);
+  const eye = useGame((s) => (s.eye?.box === b ? s.eye : null));
   const rips = useFx((s) => s.rips);
   const rip = useFx((s) => s.rip);
   const n = room.seatCount;
@@ -486,7 +487,13 @@ function Gift({ b }: { b: number }) {
         )}
         {!sealed && (
           <Html position={[0, 1.2, 0]} center distanceFactor={8} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
-            <div className={`gift-label${legal ? ' takeable' : ''}${hover && legal ? ' hot' : ''}${owner === me ? ' mine' : ''}`}>
+            <div className={`gift-label${legal ? ' takeable' : ''}${hover && legal ? ' hot' : ''}${owner === me ? ' mine' : ''}${eye ? ' eyed' : ''}`}>
+              {eye && (
+                <div className="gl-eye">
+                  👀 {room.names[eye.seat]}
+                  {owner === me ? ' wants yours' : ''}
+                </div>
+              )}
               <div className="gl-sym" style={{ color: R.assetOf(room.asset[b]).color }}>
                 {R.assetOf(room.asset[b]).symbol}
               </div>

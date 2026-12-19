@@ -82,6 +82,59 @@ export function LastCallSplash() {
   );
 }
 
+/** The bell: final values revealed from last place up, winner last. */
+export function Finale() {
+  const room = useGame((s) => s.room);
+  const me = useGame((s) => s.me);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (room.status !== 'ended') return setOn(false);
+    setOn(true);
+    const id = setTimeout(() => setOn(false), 4300);
+    return () => clearTimeout(id);
+  }, [room.status, room.nonce]);
+  if (!on) return null;
+  const rows = Array.from({ length: room.seatCount }, (_, s) => ({ s, v: room.finalUsd[s] / 1e6, b: R.giftOf(room, s) })).sort((a, b) => a.v - b.v);
+  const step = Math.min(420, 2200 / rows.length);
+  return (
+    <div className="finale">
+      <div className="fn-bell">🔔</div>
+      <div className="fn-title">The bell!</div>
+      <ol className="fn-rows">
+        {rows.map((r, i) => {
+          const top = i === rows.length - 1;
+          return (
+            <li key={r.s} className={`${top ? 'top' : ''} ${r.s === me ? 'me' : ''}`} style={{ ['--d' as string]: `${700 + i * step + (top ? 350 : 0)}ms`, ['--c' as string]: SEAT_COLORS[r.s % SEAT_COLORS.length] }}>
+              <span className="fn-n">{rows.length - i}</span>
+              <span className="fn-name">{top ? '👑 ' : ''}{r.s === me ? 'You' : room.names[r.s]}</span>
+              <span className="fn-sym">{r.b >= 0 ? R.assetOf(room.asset[r.b]).symbol : ''}</span>
+              <b>${r.v.toFixed(2)}</b>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+/** Red flash when someone takes your gift. */
+export function YoinkedSplash() {
+  const beat = useGame((s) => s.beat);
+  const me = useGame((s) => s.me);
+  const names = useGame((s) => s.room.names);
+  const last = useGame((s) => s.room.phase === 'last');
+  const hit = beat?.kind === 'yoink' && beat.victim === me && me >= 0;
+  if (!hit) return null;
+  return (
+    <div className="yoinked" key={beat!.t0}>
+      <b>{last ? 'Swapped!' : 'Yoinked!'}</b>
+      <span>
+        {names[beat!.actor]} took your gift.{last ? ' You got theirs.' : ' Your move: take one back or open a box.'}
+      </span>
+    </div>
+  );
+}
+
 /** Big splash when the turn comes round to you. */
 export function TurnSplash() {
   const room = useGame((s) => s.room);

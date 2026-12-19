@@ -4,6 +4,7 @@ import { useProgress } from './progress';
 import * as sfx from '../audio/sfx';
 import type { Keypair } from '@solana/web3.js';
 import type { ChainRoom } from '../chain/decode';
+import * as Daily from './daily';
 
 /** How long the unwrap beat lasts before the lid pops (matches sfx.playOpen). */
 export const LID_POP_MS: Record<R.Tier, number> = { dud: 1500, common: 1700, rare: 1980, grail: 2600 };
@@ -87,10 +88,13 @@ interface GameState {
   emotes: Emote[];
   stats: Stats;
   name: string;
+  /** Set while playing the Daily Deal (YYYY-MM-DD). */
+  daily: string | null;
+  dailyBoard: (Daily.Board & { official: boolean; mine: number; pending?: boolean }) | null;
   verify: { ok: boolean; commitment: string; randomness: string } | null;
 
   setName: (n: string) => void;
-  startPractice: (players: number, bots?: string[]) => void;
+  startPractice: (players: number, bots?: string[], daily?: string) => void;
   joinChain: (id: number) => Promise<void>;
   addBot: () => Promise<void>;
   claimGift: () => Promise<void>;
@@ -265,7 +269,20 @@ export const useGame = create<GameState>((set, get) => {
         rank,
       });
     }
+    const myYoinks = tally.yoinks;
     tally.yoinks = tally.yoinked = tally.calls = tally.hits = 0;
+    if (s.daily && s.mode === 'practice') {
+      const day = s.daily;
+      const official = !Daily.myRun(day);
+      set({ dailyBoard: { day, rows: [], total: 0, official, mine: usd, pending: true } });
+      if (official) Daily.saveRun(day, { usd });
+      const done = (b: Daily.Board | null) => {
+        if (official && b?.rank) Daily.saveRun(day, { usd, rank: b.rank, total: b.total, sig: b.sig });
+        set({ dailyBoard: { ...(b ?? { day, rows: [], total: 0 }), official, mine: usd, pending: false } });
+      };
+      if (official) void Daily.postRun(day, { name: Daily.playerName(), usd, yoinks: myYoinks, won: room.winner === s.me }).then(done);
+      else void Daily.fetchBoard(day).then(done);
+    }
     // Publish the randomness and re-derive every box against the commitment.
     let verify: GameState['verify'] = null;
     if (room.randomness) {
@@ -377,6 +394,7 @@ export const useGame = create<GameState>((set, get) => {
       toast(`${name(actor)} unwrapped ${R.assetOf(next.asset[b]).symbol} · $${(next.openUsd[b] / 1e6).toFixed(2)}`, tier === 'grail' ? 'good' : tier === 'dud' ? 'bad' : 'info');
       const left = next.seatCount - next.openedCount;
       if (left <= 2) sfx.setMusicIntensity(2);
+      if (next.phase === 'last') toast('Last call! Everyone gets one swap', 'good');
       await wait(1100);
       set({ beat: null });
       if (next.status === 'ended') endChainGame(c);
@@ -384,7 +402,7 @@ export const useGame = create<GameState>((set, get) => {
       return;
     }
 
-    if (c.ev.kind === 'yoink' && prev.status === 'live') {
+    if ((c.ev.kind === 'yoink' || c.ev.kind === 'swap') && prev.status === 'live') {
       const b = c.ev.box;
       const actor = c.ev.actor;
       const victim = c.ev.victim;
@@ -403,9 +421,20 @@ export const useGame = create<GameState>((set, get) => {
         setTimeout(() => sfx.playVictim(), YOINK_MS - 200);
       }
       set({ stats });
-      toast(`${name(actor)} yoinked ${R.assetOf(next.asset[b]).symbol} from ${name(victim)}`, victim === me ? 'bad' : actor === me ? 'good' : 'info');
+      toast(c.ev.kind === 'swap' ? `${name(actor)} swapped with ${name(victim)} for ${R.assetOf(next.asset[b]).symbol}` : `${name(actor)} yoinked ${R.assetOf(next.asset[b]).symbol} from ${name(victim)}`, victim === me ? 'bad' : actor === me ? 'good' : 'info');
       await wait(YOINK_MS + 500);
       set({ beat: null });
+      startTurn();
+      return;
+    }
+
+    if ((c.ev.kind === 'keep' || c.ev.kind === 'last') && prev.status === 'live') {
+      set({ room: next, selected: -1 });
+      if (c.ev.kind === 'keep') toast(`${name(c.ev.actor)} kept their gift`);
+      else {
+        toast('Last call! Everyone gets one swap', 'good');
+        sfx.setMusicIntensity(2);
+      }
       startTurn();
       return;
     }
@@ -454,7 +483,8 @@ export const useGame = create<GameState>((set, get) => {
       if (st.beat || !lastRaw || lastRaw.actor !== seatOf(lastRaw, bot) || lastRaw.pendingBox !== R.NONE) return;
       const m = R.botMove(st.room, st.room.actor, st.prices);
       const { ixPick, ixYoink } = await import('../chain/client');
-      const ixb = m.kind === 'pick' ? ixPick(c.id, bot.publicKey, m.box) : ixYoink(c.id, bot.publicKey, m.box);
+      const { ixKeep } = await import('../chain/client');
+      const ixb = m.kind === 'pick' ? ixPick(c.id, bot.publicKey, m.box) : m.kind === 'keep' ? ixKeep(c.id, bot.publicKey) : ixYoink(c.id, bot.publicKey, m.box);
       await send('Bot move', () => chainCtx.chain!.sendEr([ixb], [bot]));
     }, 1400 + Math.random() * 2600);
   };
@@ -518,13 +548,15 @@ export const useGame = create<GameState>((set, get) => {
     stats: loadStats(),
     name: localStorage.getItem('yoink.name') || '',
     verify: null,
+    daily: null,
+    dailyBoard: null,
 
     setName: (n) => {
       localStorage.setItem('yoink.name', n);
       set({ name: n });
     },
 
-    startPractice: (players, given) => {
+    startPractice: (players, given, daily) => {
       chainCtx.anchor = get().priceSource === 'oracle' ? [...get().prices] : null;
       tally.yoinks = tally.yoinked = tally.calls = tally.hits = 0;
       useProgress.setState({ lastReward: null });
@@ -537,12 +569,12 @@ export const useGame = create<GameState>((set, get) => {
       room.bots = Array.from({ length: n }, (_, i) => i !== 0);
       room.nonce = (get().room.nonce || 0) + 1;
       room.lastCall = true;
-      const randomness = randomBytes();
+      const randomness = daily ? Daily.dailySeed(daily) : randomBytes();
       const d = R.deal(randomness, n);
       room.commitment = R.toHex(R.commitment(randomness, d.asset, d.usd, room.nonce, 0));
       R.begin(room, randomness, Date.now());
       room.randomness = randomness;
-      set({ mode: 'practice', roomId: -1, chain: null, room, me: 0, hidden: d, beat: null, selected: -1, verify: null, openPrice: Array(R.MAX_SEATS).fill(0) });
+      set({ mode: 'practice', roomId: -1, chain: null, room, me: 0, hidden: d, beat: null, selected: -1, verify: null, daily: daily ?? null, dailyBoard: null, openPrice: Array(R.MAX_SEATS).fill(0) });
       sfx.startMusic('game');
       sfx.setMusicIntensity(0);
       toast(`Dealt ${n} boxes · commitment ${room.commitment.slice(0, 8)}…`);
@@ -748,6 +780,14 @@ export const useGame = create<GameState>((set, get) => {
 
     keep: () => {
       const s = get();
+      if (s.mode === 'chain') {
+        if (s.room.phase !== 'last' || s.room.actor !== s.me || !chainCtx.chain || !chainCtx.me) return;
+        sfx.playClick();
+        const id = s.roomId;
+        const me = chainCtx.me;
+        void import('../chain/client').then(({ ixKeep }) => send('Keep', () => chainCtx.chain!.sendEr([ixKeep(id, me.publicKey)])));
+        return;
+      }
       if (s.mode !== 'practice' || s.beat || s.room.status !== 'live' || s.room.phase !== 'last') return;
       const room = structuredClone(s.room);
       const actor = room.actor;

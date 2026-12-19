@@ -3,7 +3,7 @@ import { PublicKey } from '@solana/web3.js';
 import * as R from '../game/rules';
 import { ACCOUNT } from './idl';
 
-const EV: R.EventKind[] = ['none', 'join', 'deal', 'open', 'yoink', 'timeout', 'end', 'pick'];
+const EV: R.EventKind[] = ['none', 'join', 'deal', 'open', 'yoink', 'timeout', 'end', 'pick', 'last', 'swap', 'keep'];
 const STATUS: R.Status[] = ['lobby', 'drawing', 'live', 'ended'];
 
 class Reader {
@@ -146,6 +146,8 @@ export function toGameRoom(c: ChainRoom): R.Room {
     // All-zero until the game ends and the program publishes it.
     randomness: c.status === 'ended' && c.randomness.some((x) => x !== 0) ? c.randomness : null,
     ev: c.ev,
+    // Every box open on a live table = Last Call (actor NONE while the bell is due).
+    phase: c.status === 'live' && n > 0 && c.openedCount >= n ? 'last' : 'open',
   };
 }
 

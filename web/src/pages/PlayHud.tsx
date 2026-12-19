@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import * as R from '../game/rules';
+import * as Daily from '../game/daily';
 import { SEAT_COLORS, tally, useGame } from '../game/store';
 import { levelOf, titleOf, useProgress } from '../game/progress';
 import { useFx } from '../scene/fx';
@@ -286,6 +287,78 @@ function CountUp({ to, ms = 900 }: { to: number; ms?: number }) {
 }
 
 /** End of table: placing, XP earned, level bar, quests, sticker, then play again. */
+function Countdown() {
+  const [ms, setMs] = useState(Daily.msToNext());
+  useEffect(() => {
+    const id = setInterval(() => setMs(Daily.msToNext()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const h = Math.floor(ms / 36e5);
+  const m = Math.floor((ms % 36e5) / 6e4);
+  const sec = Math.floor((ms % 6e4) / 1e3);
+  return (
+    <span className="dc-count">
+      {h}h {String(m).padStart(2, '0')}m {String(sec).padStart(2, '0')}s
+    </span>
+  );
+}
+
+/** Daily Deal result: your rank on today's on-chain board. */
+export function DailyCard() {
+  const b = useGame((s) => s.dailyBoard);
+  if (!b) return null;
+  const me = Daily.playerName();
+  const mine = Daily.myRun(b.day);
+  const rows = b.rows.slice(0, 5);
+  const streak = Daily.dailyStreak();
+  return (
+    <div className="dc">
+      <div className="dc-top">
+        <div>
+          <div className="dc-kicker">Daily Deal #{Daily.dealNo(b.day)}</div>
+          {b.pending ? (
+            <div className="dc-rank">Posting your score to Solana…</div>
+          ) : b.official && b.rank ? (
+            <div className="dc-rank">
+              <b>#{b.rank}</b> of {b.total} today
+            </div>
+          ) : !b.official ? (
+            <div className="dc-rank">
+              Replay, not counted. Official: <b>${mine?.usd.toFixed(2) ?? '—'}</b>
+              {mine?.rank ? ` · #${mine.rank}` : ''}
+            </div>
+          ) : (
+            <div className="dc-rank">Board offline. Your ${b.mine.toFixed(2)} is saved here.</div>
+          )}
+        </div>
+        <div className="dc-streak">
+          <b>🔥 {streak}</b>
+          <small>day streak</small>
+        </div>
+      </div>
+      {rows.length > 0 && (
+        <ol className="dc-rows">
+          {rows.map((r, i) => (
+            <li key={r.sig} className={r.name === me ? 'me' : ''}>
+              <span>{i + 1}</span>
+              <em>{r.name}</em>
+              <b>${(r.cents / 100).toFixed(2)}</b>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="dc-foot">
+        Next deal in <Countdown />
+        {b.sig && (
+          <a href={`https://explorer.solana.com/tx/${b.sig}?cluster=devnet`} target="_blank" rel="noreferrer">
+            Score on Solana ↗
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function Rewards({ onAgain, children }: { onAgain: () => void; children?: ReactNode }) {
   const room = useGame((s) => s.room);
   const me = useGame((s) => s.me);

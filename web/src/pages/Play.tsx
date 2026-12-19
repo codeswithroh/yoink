@@ -1,10 +1,11 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Gate from './Gate';
+import * as Daily from '../game/daily';
 import * as R from '../game/rules';
 import { EMOJI, SEAT_COLORS, startTicker, useGame } from '../game/store';
 import { initAudio, isMuted, setMuted } from '../audio/sfx';
-import { Coach, Floats, Keys, Predict, Rewards, Splat, TurnSplash, LastCallSplash } from './PlayHud';
+import { Coach, Floats, Keys, Predict, Rewards, Splat, TurnSplash, DailyCard, LastCallSplash } from './PlayHud';
 
 const Scene = lazy(() => import('../scene/Scene'));
 
@@ -72,11 +73,13 @@ function Banner() {
       <Clock />
       <div>
         <div className="banner-title" style={{ color: mine ? '#ffd166' : color }}>
-          {beat?.kind === 'pick' ? 'Unwrapping…' : beat?.kind === 'yoink' ? (last ? 'SWAP!' : 'YOINK!') : last ? (mine ? 'Last call: you' : `Last call: ${room.names[room.actor]}`) : mine ? 'Your turn' : `${room.names[room.actor]}'s turn`}
+          {beat?.kind === 'pick' ? 'Unwrapping…' : beat?.kind === 'yoink' ? (last ? 'SWAP!' : 'YOINK!') : last ? (room.actor === R.NONE ? 'The bell!' : mine ? 'Last call: you' : `Last call: ${room.names[room.actor]}`) : mine ? 'Your turn' : `${room.names[room.actor]}'s turn`}
         </div>
         <div className="banner-sub">
           {last
-            ? mine && !beat
+            ? room.actor === R.NONE
+              ? 'Ringing the bell at live prices…'
+              : mine && !beat
               ? 'Swap for any unlocked gift, or keep yours'
               : `${room.seatCount - room.nextPtr + 1} swap${room.seatCount - room.nextPtr + 1 === 1 ? '' : 's'} left before the bell`
             : mine && !beat
@@ -303,7 +306,8 @@ function Results() {
   const rng = useGame((s) => s.chain?.rng);
   const startPractice = useGame((s) => s.startPractice);
   const joinChain = useGame((s) => s.joinChain);
-  const start = (n: number) => (mode === 'chain' ? joinChain(roomId) : startPractice(n));
+  const daily = useGame((s) => s.daily);
+  const start = (n: number) => (mode === 'chain' ? joinChain(roomId) : daily ? startPractice(Daily.DAILY_SEATS, Daily.dailyBots(daily), daily) : startPractice(n));
   const [show, setShow] = useState(false);
   useEffect(() => {
     if (room.status !== 'ended') return setShow(false);
@@ -313,6 +317,7 @@ function Results() {
   if (!show) return null;
   return (
     <Rewards onAgain={() => start(room.seatCount)}>
+      <DailyCard />
       {verify && (
         <div className={`verify ${verify.ok ? 'ok' : 'bad'}`}>
           <div>{verify.ok ? '✓ Fair deal: every box matches the commitment posted before the first box opened.' : '✕ Commitment mismatch'}</div>
@@ -336,7 +341,8 @@ export default function Play() {
   const leave = useGame((s) => s.leave);
   const [muted, setM] = useState(isMuted());
   const [armed, setArmed] = useState(false);
-  const players = Number(params.get('players') || 5);
+  const dailyDay = params.get('daily') ? Daily.today() : null;
+  const players = dailyDay ? Daily.DAILY_SEATS : Number(params.get('players') || 5);
   const roomParam = params.get('room');
   const auto = roomParam === 'auto';
   const chainRoom = roomParam === null ? -1 : auto ? 0 : Number(roomParam);
@@ -365,6 +371,7 @@ export default function Play() {
           setGateError(String(e?.message ?? e));
         });
     } else if (chainRoom >= 0) void joinChain(chainRoom);
+    else if (dailyDay) start(players, Daily.dailyBots(dailyDay), dailyDay);
     else start(players, bots);
   };
 
@@ -405,7 +412,7 @@ export default function Play() {
       <Keys />
       <Results />
       {!gateGone && (
-        <Gate players={players} chainRoom={chainRoom} auto={auto} error={gateError} leaving={armed} onBegin={begin} onGone={() => setGateGone(true)} />
+        <Gate daily={dailyDay} players={players} chainRoom={chainRoom} auto={auto} error={gateError} leaving={armed} onBegin={begin} onGone={() => setGateGone(true)} />
       )}
     </div>
   );

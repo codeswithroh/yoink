@@ -13,6 +13,8 @@ pub const TURN_SECS: i64 = 15;
 pub const FIRST_TURN_BONUS_SECS: i64 = 4;
 /// A gift locks after this many yoinks.
 pub const LOCK_AFTER: u8 = 2;
+/// Last Call: once every box is open, each seat in turn order gets one swap-or-keep.
+pub const LAST_SECS: i64 = 12;
 /// If the VRF oracle has not answered after this long, anyone may start from TEE entropy.
 pub const VRF_FALLBACK_SECS: i64 = 8;
 /// After a game ends, the room resets for the next one once this long has passed and it was settled.
@@ -30,6 +32,9 @@ pub const EV_JOIN: u8 = 1;
 pub const EV_DEAL: u8 = 2;
 pub const EV_OPEN: u8 = 3;
 pub const EV_PICK: u8 = 7;
+pub const EV_LAST: u8 = 8;
+pub const EV_SWAP: u8 = 9;
+pub const EV_KEEP: u8 = 10;
 pub const EV_YOINK: u8 = 4;
 pub const EV_TIMEOUT_OPEN: u8 = 5;
 pub const EV_END: u8 = 6;

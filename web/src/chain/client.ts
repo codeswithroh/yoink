@@ -51,6 +51,8 @@ export const ixStart = (id: number, payer: PublicKey, seed: number) =>
 
 export const ixPick = (id: number, player: PublicKey, b: number) => ix('pick', [r(player, true), w(C.roomPda(id))], [b]);
 export const ixYoink = (id: number, player: PublicKey, b: number) => ix('yoink', [r(player, true), w(C.roomPda(id))], [b]);
+/** Last Call: keep your gift and pass. */
+export const ixKeep = (id: number, player: PublicKey) => ix('keep', [r(player, true), w(C.roomPda(id))]);
 /** Permissionless: anyone can unwrap a picked box once a slot has passed. */
 export const ixUnwrap = (id: number) => ix('unwrap', [w(C.roomPda(id)), w(C.boxesPda(id)), ...feeds()]);
 /** Permissionless: the Hydra crank calls this; clients call it too as a backup. */

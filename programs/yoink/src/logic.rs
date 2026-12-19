@@ -166,7 +166,12 @@ pub fn open(
     bump_event(room, kind, seat, b as u8, NONE);
 
     if room.opened_count as usize == room.seat_count as usize {
-        finish(room, prices, now);
+        // Every box is open: Last Call, starting from the first player in the order.
+        let _ = prices;
+        room.actor = room.order[0];
+        room.next_ptr = 1;
+        room.turn_deadline = now + LAST_SECS;
+        bump_event(room, EV_LAST, room.actor, NONE, NONE);
     } else {
         room.actor = room.order[room.next_ptr as usize];
         room.next_ptr += 1;
@@ -225,6 +230,24 @@ pub fn yoink(room: &mut Room, seat: u8, b: usize, now: i64) -> Result<(), RuleEr
     if room.forbidden == b as u8 {
         return Err(RuleError::NoYoinkBack);
     }
+    if in_last_call(room) {
+        // A swap: you take theirs, they get yours, and play moves on down the order.
+        let mine = room.gift_of(seat);
+        if let Some(m) = mine {
+            if room.steals[m] >= LOCK_AFTER {
+                return Err(RuleError::Locked);
+            }
+        }
+        room.owner[b] = seat;
+        if let Some(m) = mine {
+            room.owner[m] = victim;
+        }
+        room.steals[b] += 1;
+        room.total_yoinks = room.total_yoinks.saturating_add(1);
+        bump_event(room, EV_SWAP, seat, b as u8, victim);
+        next_last(room, now);
+        return Ok(());
+    }
     room.owner[b] = seat;
     room.steals[b] += 1;
     room.total_yoinks = room.total_yoinks.saturating_add(1);
@@ -232,6 +255,40 @@ pub fn yoink(room: &mut Room, seat: u8, b: usize, now: i64) -> Result<(), RuleEr
     room.forbidden = b as u8;
     room.turn_deadline = now + TURN_SECS;
     bump_event(room, EV_YOINK, seat, b as u8, victim);
+    Ok(())
+}
+
+/// Every box is open and the table is still live.
+pub fn in_last_call(room: &Room) -> bool {
+    room.status == STATUS_LIVE && room.opened_count as usize == room.seat_count as usize
+}
+
+/// Last Call is over; `tick` rings the bell at live prices.
+pub fn bell_due(room: &Room) -> bool {
+    in_last_call(room) && room.actor == NONE
+}
+
+fn next_last(room: &mut Room, now: i64) {
+    if room.next_ptr as usize >= room.seat_count as usize {
+        room.actor = NONE;
+        room.turn_deadline = now;
+    } else {
+        room.actor = room.order[room.next_ptr as usize];
+        room.next_ptr += 1;
+        room.turn_deadline = now + LAST_SECS;
+    }
+}
+
+/// Last Call: pass and keep your gift.
+pub fn keep(room: &mut Room, seat: u8, now: i64) -> Result<(), RuleError> {
+    if !in_last_call(room) {
+        return Err(RuleError::NotLive);
+    }
+    if seat != room.actor {
+        return Err(RuleError::NotYourTurn);
+    }
+    bump_event(room, EV_KEEP, seat, NONE, NONE);
+    next_last(room, now);
     Ok(())
 }
 
@@ -446,10 +503,30 @@ mod tests {
         // a lost box 1 and goes again: opens box 2
         assert_eq!(r.actor, a);
         open(&mut r, a, 2, d.asset[2], d.usd[2], &p, 108, EV_OPEN).unwrap();
-        // last fresh player opens the last box -> game ends
+        // last fresh player opens the last box -> Last Call
         let last = r.actor;
         let sealed = first_sealed(&r).unwrap();
         open(&mut r, last, sealed, d.asset[sealed], d.usd[sealed], &p, 109, EV_OPEN).unwrap();
+        assert!(in_last_call(&r));
+        assert_eq!(r.actor, r.order[0]);
+        // first in order swaps for any unlocked gift that isn't theirs
+        let first = r.actor;
+        let mine = r.gift_of(first).unwrap();
+        let target = (0..4).find(|&b| b != mine && r.steals[b] < LOCK_AFTER && r.steals[mine] < LOCK_AFTER);
+        if let Some(t) = target {
+            let victim = r.owner[t];
+            yoink(&mut r, first, t, 110).unwrap();
+            assert_eq!(r.owner[t], first);
+            assert_eq!(r.owner[mine], victim, "victim gets the swapper's gift");
+        } else {
+            keep(&mut r, first, 110).unwrap();
+        }
+        assert_eq!(r.actor, r.order[1], "play moves down the order, not to the victim");
+        while !bell_due(&r) {
+            let a = r.actor;
+            keep(&mut r, a, 111).unwrap();
+        }
+        finish(&mut r, &p, 112);
         assert_eq!(r.status, STATUS_ENDED);
         // everyone holds exactly one gift
         for s in 0..4u8 {
@@ -476,7 +553,19 @@ mod tests {
                 assert!(steps < 200, "game must terminate");
                 t += 1;
                 let h = hash(&[&rnd, &t.to_le_bytes()]);
+                if bell_due(&r) {
+                    finish(&mut r, &PRICES, t);
+                    continue;
+                }
                 let a = r.actor;
+                if in_last_call(&r) {
+                    let b = h[1] as usize % n as usize;
+                    if h[0] % 2 == 0 && yoink(&mut r, a, b, t).is_ok() {
+                        continue;
+                    }
+                    keep(&mut r, a, t).unwrap();
+                    continue;
+                }
                 // try a yoink half the time
                 if h[0] % 2 == 0 {
                     let b = h[1] as usize % n as usize;

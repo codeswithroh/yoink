@@ -3,8 +3,10 @@ import { useProgress } from '@react-three/drei';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BOT_NAMES, SEAT_COLORS } from '../game/store';
+import * as Daily from '../game/daily';
 
 type Props = {
+  daily: string | null;
   players: number;
   chainRoom: number;
   auto: boolean;
@@ -21,9 +23,14 @@ const STEPS = [
 ];
 const CHAIN_LAST = { n: 'iii', t: 'Hold', d: 'Prices move live. Biggest gift at the bell wins.' };
 
-export default function Gate({ players, chainRoom, auto, error, leaving, onBegin, onGone }: Props) {
+export default function Gate({ daily, players, chainRoom, auto, error, leaving, onBegin, onGone }: Props) {
   const chain = chainRoom >= 0;
-  const bots = useMemo(() => [...BOT_NAMES].sort(() => Math.random() - 0.5).slice(0, Math.max(1, players - 1)), [players]);
+  const bots = useMemo(() => (daily ? Daily.dailyBots(daily) : [...BOT_NAMES].sort(() => Math.random() - 0.5).slice(0, Math.max(1, players - 1))), [players, daily]);
+  const run = daily ? Daily.myRun(daily) : null;
+  const [board, setBoard] = useState<Daily.Board | null>(null);
+  useEffect(() => {
+    if (daily) void Daily.fetchBoard(daily).then(setBoard);
+  }, [daily]);
   const { progress, active } = useProgress();
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -49,7 +56,13 @@ export default function Gate({ players, chainRoom, auto, error, leaving, onBegin
       <div className="og-body">
         <div className="og-eyebrow og-in" style={{ ['--d' as string]: '0ms' }}>
           <i className="og-dot" />
-          {chain ? (auto ? 'Quick play · on chain' : `Table ${chainRoom} · on chain`) : `Practice table · ${players} seats · free`}
+          {daily
+            ? `Daily Deal #${Daily.dealNo(daily)} · ${new Date(daily + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${board ? `${board.total} played` : 'same boxes for everyone'}`
+            : chain
+              ? auto
+                ? 'Quick play · on chain'
+                : `Table ${chainRoom} · on chain`
+              : `Practice table · ${players} seats · free`}
         </div>
 
         <h1 className="og-word" aria-label="Yoink">
@@ -70,7 +83,9 @@ export default function Gate({ players, chainRoom, auto, error, leaving, onBegin
         </h1>
 
         <p className="og-lead og-in" style={{ ['--d' as string]: '450ms' }}>
-          {chain
+          {daily
+            ? 'Everyone gets these same five boxes today, against the same four rivals. Your first run goes on a public board on Solana. The live market decides the rest.'
+            : chain
             ? 'Real players. Boxes dealt by MagicBlock VRF and sealed in a TEE rollup. We make you a burner wallet, no extension needed.'
             : 'Open a gift or steal one. When the bell rings, the biggest gift at the table wins.'}
         </p>
@@ -102,17 +117,43 @@ export default function Gate({ players, chainRoom, auto, error, leaving, onBegin
           </div>
         )}
 
+        {daily && (run || (board && board.rows.length > 0)) && (
+          <div className="og-board og-in" style={{ ['--d' as string]: '920ms' }}>
+            {run && (
+              <div className="og-run">
+                Your run today: <b>${run.usd.toFixed(2)}</b>
+                {run.rank ? ` · #${run.rank} of ${board?.total ?? run.total}` : ''}
+              </div>
+            )}
+            {board && board.rows.length > 0 && (
+              <ol>
+                {board.rows.slice(0, 3).map((r, i) => (
+                  <li key={r.sig}>
+                    <span>{['🥇', '🥈', '🥉'][i]}</span>
+                    {r.name}
+                    <b>${(r.cents / 100).toFixed(2)}</b>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        )}
+
         {error && <div className="chain-status bad">{error}</div>}
 
         <div className="og-cta-row og-in" style={{ ['--d' as string]: '980ms' }}>
           <button className="og-cta" onClick={() => !leaving && onBegin(bots)} disabled={leaving}>
-            <span>{ready ? 'Take your seat' : 'Setting the table…'}</span>
+            <span>{!ready ? 'Setting the table…' : daily ? (run ? 'Replay (not counted)' : 'Play today’s deal') : 'Take your seat'}</span>
             <kbd>↵</kbd>
             <i className="og-bar" style={{ width: `${pct}%`, opacity: ready ? 0 : 1 }} />
           </button>
-          {!chain ? (
-            <Link className="og-alt" to="/play?room=auto" reloadDocument>
-              Play for real, on chain →
+          {daily ? (
+            <Link className="og-alt" to="/play" reloadDocument>
+              Free practice table →
+            </Link>
+          ) : !chain ? (
+            <Link className="og-alt" to="/play?daily=1" reloadDocument>
+              Today’s Daily Deal →
             </Link>
           ) : (
             <Link className="og-alt" to="/play" reloadDocument>

@@ -5,6 +5,68 @@ import { levelOf, liveStreak, questsFor, titleOf, useProgress, league, TIERS } f
 import { useChainRooms } from '../../chain/useRooms';
 import { Avatar, Coin, CountUp, Empty, Ring, Skel, Spark, ago, fmtUsd } from './ui';
 import { delta, summary, weekDots } from './data';
+import { useEffect, useState } from 'react';
+import * as Daily from '../../game/daily';
+
+function DailyBand() {
+  const nav = useNavigate();
+  const day = Daily.today();
+  const run = Daily.myRun(day);
+  const streak = Daily.dailyStreak();
+  const [board, setBoard] = useState<Daily.Board | null>(null);
+  const [off, setOff] = useState(false);
+  const [ms, setMs] = useState(Daily.msToNext());
+  useEffect(() => {
+    void Daily.fetchBoard(day).then((b) => (b ? setBoard(b) : setOff(true)));
+    const id = setInterval(() => setMs(Daily.msToNext()), 1000);
+    return () => clearInterval(id);
+  }, [day]);
+  const h = Math.floor(ms / 36e5);
+  const m = Math.floor((ms % 36e5) / 6e4);
+  return (
+    <div className="ac span-12 daily-band">
+      <div className="db-main">
+        <span className="db-kicker">Daily Deal #{Daily.dealNo(day)} · resets in {h}h {String(m).padStart(2, '0')}m</span>
+        <h2>Same five boxes for everyone today.</h2>
+        <p>One official run. Your score is posted to Solana and ranked against every player.</p>
+        <div className="db-actions">
+          <button className="a-btn gold" onClick={() => nav('/play?daily=1')}>
+            {run ? 'Replay today’s deal' : 'Play today’s deal →'}
+          </button>
+          {run && (
+            <span className="db-run">
+              Your run <b>${run.usd.toFixed(2)}</b>
+              {run.rank ? ` · #${run.rank} of ${board?.total ?? run.total}` : ''}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="db-board">
+        <div className="db-board-h">
+          <b>Today’s board</b>
+          <span>{board ? `${board.total} played` : off ? '' : '…'}</span>
+        </div>
+        {board && board.rows.length > 0 ? (
+          <ol>
+            {board.rows.slice(0, 5).map((r, i) => (
+              <li key={r.sig}>
+                <span>{i + 1}</span>
+                <em>{r.name}</em>
+                <b>${(r.cents / 100).toFixed(2)}</b>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <div className="db-empty">{board ? 'Nobody yet. First run takes #1.' : off ? 'Board is offline right now. Runs still count locally.' : 'Loading the board…'}</div>
+        )}
+      </div>
+      <div className="db-streak">
+        <b>{streak}</b>
+        <small>day streak 🔥</small>
+      </div>
+    </div>
+  );
+}
 
 function UpNext() {
   const rooms = useChainRooms();
@@ -340,6 +402,7 @@ export default function Home() {
     <div className="a-grid">
       <UpNext />
       <LevelCard />
+      <DailyBand />
       <Stat label="Tables finished" value={all.n} d={delta(games, (s) => s.n)} icon="🎁" spark={last.map((_, i) => i + 1)} color="#e0233c" tip="All games you finished, practice and chain" />
       <Stat label="Win rate" value={all.winRate * 100} fmt={(v) => `${Math.round(v)}%`} d={delta(games, (s) => s.winRate)} icon="🏆" spark={last.map((g, i) => last.slice(0, i + 1).filter((x) => x.won).length / (i + 1))} color="#1f9d63" tip="How often you held the best gift at the bell" />
       <Stat label="Best gift" value={all.best} fmt={(v) => fmtUsd(v)} d={delta(games, (s) => s.best)} icon="💎" spark={last.map((g) => g.usd)} color="#7b3fe4" tip="Highest value you ever kept" />

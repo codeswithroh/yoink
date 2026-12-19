@@ -317,10 +317,20 @@ pub mod yoink {
         Ok(())
     }
 
+    /// Last Call: keep your gift and pass to the next player.
+    pub fn keep(ctx: Context<Act>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let room = &mut ctx.accounts.room;
+        let seat = room.seat_of(&ctx.accounts.player.key()).ok_or(error!(YoinkError::NotSeated))?;
+        logic::keep(room, seat, now).map_err(rule_err)?;
+        Ok(())
+    }
+
     /// The shot clock. Permissionless and idempotent; the Hydra crank calls it on a slot schedule
     /// and clients call it too, so a game never stalls:
     /// - a pick waiting since an earlier slot is unwrapped,
-    /// - a turn past its deadline opens the first sealed box for the player who's up,
+    /// - a turn past its deadline opens the first sealed box for the player who's up (in Last Call, keeps),
+    /// - a finished Last Call rings the bell at live prices,
     /// - a deal the VRF oracle never answered starts from TEE entropy after 8 s.
     /// Remaining accounts: price feeds.
     pub fn tick<'info>(ctx: Context<'info, Play<'info>>) -> Result<()> {
@@ -342,7 +352,19 @@ pub mod yoink {
             }
             return Ok(());
         }
+        if logic::bell_due(room) {
+            require!(ctx.accounts.boxes.filled && ctx.accounts.boxes.nonce == room.nonce, YoinkError::BadAccount);
+            logic::remember_prices(room, &prices);
+            logic::finish(room, &prices, now);
+            // Final bell: publish the randomness so anyone can re-derive every box.
+            room.randomness = ctx.accounts.boxes.randomness;
+            return Ok(());
+        }
         if logic::timeout_due(room, now) {
+            if logic::in_last_call(room) {
+                let actor = room.actor;
+                return logic::keep(room, actor, now).map_err(rule_err);
+            }
             if let Some(b) = logic::first_sealed(room) {
                 room.pending_box = b as u8;
                 return open_pending(room, &ctx.accounts.boxes, &prices, now, EV_TIMEOUT_OPEN);

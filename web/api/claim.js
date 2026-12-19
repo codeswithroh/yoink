@@ -33116,6 +33116,7 @@ var IX = {
   init_permission: [66, 14, 153, 250, 187, 36, 179, 236],
   init_room: [166, 102, 103, 49, 179, 136, 136, 113],
   join: [206, 55, 2, 106, 113, 220, 17, 163],
+  keep: [243, 61, 149, 116, 246, 130, 184, 121],
   leave: [59, 234, 148, 108, 107, 149, 173, 112],
   pick: [245, 194, 203, 3, 198, 81, 178, 103],
   process_undelegation: [196, 28, 41, 206, 48, 37, 51, 167],
@@ -33139,7 +33140,7 @@ var MAX_SEATS = 8;
 var toHex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
 // src/chain/decode.ts
-var EV = ["none", "join", "deal", "open", "yoink", "timeout", "end", "pick"];
+var EV = ["none", "join", "deal", "open", "yoink", "timeout", "end", "pick", "last", "swap", "keep"];
 var STATUS = ["lobby", "drawing", "live", "ended"];
 var Reader = class {
   constructor(b) {

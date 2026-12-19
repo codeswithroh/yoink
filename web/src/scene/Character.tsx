@@ -1,5 +1,5 @@
-// A seated player: the CC0 "RobotExpressive" model (Tomás Laulhé / Quaternius), tinted per seat,
-// with a festive hat. Plays real skeletal animations for game events and sets facial morphs for moods.
+// A player at the table: one of 8 CC0 Quaternius animated humans (shirt tinted per seat) with a
+// festive hat. Plays real skeletal animations for game events.
 import { Html, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
@@ -10,10 +10,11 @@ import { EMOJI, LID_POP_MS, SEAT_COLORS, YOINK_MS, useGame } from '../game/store
 import { ME, useFx } from './fx';
 import { playClick } from '../audio/sfx';
 
-const ROBOT = '/models/robot.glb';
-useGLTF.preload(ROBOT);
-const HEIGHT = 2.05;
-export const HEAD_Y = 1.75;
+const PEOPLE = Array.from({ length: 8 }, (_, i) => `/models/people/h${i}.glb`);
+PEOPLE.forEach((p) => useGLTF.preload(p));
+const HEIGHT = 1.95;
+export const HEAD_Y = 1.7;
+const HAT_UP = 0.2;
 
 function Hat({ k }: { k: number }) {
   const red = '#d0142f';
@@ -162,7 +163,6 @@ type Mood = 'idle' | 'shock' | 'sad' | 'smug' | 'happy';
 const MORPH: Record<Mood, [number, number, number]> = { idle: [0, 0, 0], happy: [0, 0, 0], shock: [0, 1, 0], sad: [0, 0, 1], smug: [0.55, 0, 0] };
 
 export default function Character({ seat, pos, angle, lookAt }: { seat: number; pos: THREE.Vector3; angle: number; lookAt: (s: number) => THREE.Vector3 | null }) {
-  const gltf = useGLTF(ROBOT);
   const room = useGame((s) => s.room);
   const me = useGame((s) => s.me);
   const beat = useGame((s) => s.beat);
@@ -171,6 +171,7 @@ export default function Character({ seat, pos, angle, lookAt }: { seat: number; 
   const throwAt = useFx((s) => s.throwAt);
   const avatar = (((room.avatars[seat] ?? seat) % 8) + 8) % 8;
   const color = SEAT_COLORS[seat % SEAT_COLORS.length];
+  const gltf = useGLTF(PEOPLE[avatar]);
 
   const rig = useMemo(() => {
     const scene = SkeletonUtils.clone(gltf.scene) as THREE.Object3D;
@@ -181,13 +182,10 @@ export default function Character({ seat, pos, angle, lookAt }: { seat: number; 
       if (m.isMesh) {
         m.castShadow = true;
         const src = m.material as THREE.MeshStandardMaterial;
-        const mat = new THREE.MeshPhysicalMaterial({ color: src.color, roughness: 0.32, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.18 });
-        if (src.name === 'Main') mat.color = new THREE.Color(color);
-        if (src.name === 'Grey') mat.color = new THREE.Color('#e9e4dc');
-        if (src.name === 'Black') {
-          mat.color = new THREE.Color('#15110e');
-          mat.roughness = 0.15;
-        }
+        const mat = src.clone();
+        mat.roughness = src.name === 'Eyes' ? 0.2 : 0.78;
+        mat.metalness = 0;
+        if (src.name === 'Shirt' || src.name === 'Dress' || src.name === 'Jacket') mat.color = new THREE.Color(color).multiplyScalar(0.8);
         m.material = mat;
         if (m.morphTargetDictionary && 'Sad' in m.morphTargetDictionary) face = m;
       }
@@ -200,7 +198,7 @@ export default function Character({ seat, pos, angle, lookAt }: { seat: number; 
   }, [gltf, color]);
 
   const mixer = useMemo(() => new THREE.AnimationMixer(rig.scene), [rig]);
-  const actions = useMemo(() => Object.fromEntries(gltf.animations.map((c) => [c.name, mixer.clipAction(c)])) as Record<string, THREE.AnimationAction>, [gltf, mixer]);
+  const actions = useMemo(() => Object.fromEntries(gltf.animations.map((c) => [c.name.split('_').pop()!, mixer.clipAction(c)])) as Record<string, THREE.AnimationAction>, [gltf, mixer]);
   const base = useRef('Idle');
   const shot = useRef<THREE.AnimationAction | null>(null);
   const back = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -252,7 +250,7 @@ export default function Character({ seat, pos, angle, lookAt }: { seat: number; 
   // turn starts
   const active = room.status === 'live' && room.actor === seat;
   useEffect(() => {
-    if (active && !beat) play('Wave');
+    if (active && !beat) play('Jump');
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // opening, yoinking, being yoinked
@@ -267,11 +265,11 @@ export default function Character({ seat, pos, angle, lookAt }: { seat: number; 
             play('Jump');
             feel('shock', 1200);
           } else if (tier === 'rare') {
-            play('ThumbsUp');
+            play('Clapping');
             feel('happy');
-          } else if (tier === 'common') play('Yes');
+          } else if (tier === 'common') play('Clapping', 1400);
           else {
-            play('No');
+            play('Death', 1100);
             feel('sad', 2000);
           }
         }, LID_POP_MS[tier] + 80),
@@ -280,12 +278,12 @@ export default function Character({ seat, pos, angle, lookAt }: { seat: number; 
     if (beat.kind === 'yoink' && beat.actor === seat) {
       play('Punch');
       feel('smug', YOINK_MS + 1200);
-      timers.push(setTimeout(() => play('ThumbsUp'), YOINK_MS));
+      timers.push(setTimeout(() => play('Clapping', 1500), YOINK_MS));
     }
     if (beat.kind === 'yoink' && beat.victim === seat) {
       timers.push(
         setTimeout(() => {
-          play('No');
+          play('Death', 1200);
           feel('shock', 700);
           timers.push(setTimeout(() => feel('sad', 2200), 700));
         }, YOINK_MS * 0.6),
@@ -307,13 +305,13 @@ export default function Character({ seat, pos, angle, lookAt }: { seat: number; 
     if (!lastEmote) return;
     const k = lastEmote.kind;
     if (k === 'laugh') {
-      play('Yes');
+      play('Clapping', 1400);
       feel('happy');
     } else if (k === 'shock') {
       play('Jump');
       feel('shock');
-    } else if (k === 'fire') play('ThumbsUp');
-    else play('Wave');
+    } else if (k === 'fire') play('Punch');
+    else play('Clapping', 1400);
   }, [lastEmote?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // end of table
@@ -323,11 +321,11 @@ export default function Character({ seat, pos, angle, lookAt }: { seat: number; 
       return;
     }
     const id = setTimeout(() => {
-      if (room.winner === seat) setBase('Dance');
+      if (room.winner === seat) setBase('Jump');
       else if (room.finalUsd[seat] < R.SEAT_USD_MICRO) {
-        play('No');
+        play('Death', 2200);
         feel('sad', 6000);
-      } else play('Yes');
+      } else play('Clapping', 1600);
     }, 1200);
     return () => clearTimeout(id);
   }, [room.status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -359,7 +357,7 @@ export default function Character({ seat, pos, angle, lookAt }: { seat: number; 
     if (rig.headBone && hat.current) {
       rig.headBone.getWorldPosition(tmp.v);
       rig.headBone.getWorldQuaternion(tmp.q);
-      tmp.up.set(0, 1, 0).applyQuaternion(tmp.q).multiplyScalar(0.36);
+      tmp.up.set(0, 1, 0).applyQuaternion(tmp.q).multiplyScalar(HAT_UP);
       tmp.v.add(tmp.up);
       hat.current.parent!.worldToLocal(tmp.v);
       hat.current.position.copy(tmp.v);
@@ -397,7 +395,7 @@ export default function Character({ seat, pos, angle, lookAt }: { seat: number; 
             <cylinderGeometry args={[0.55, 0.55, HEIGHT, 8]} />
           </mesh>
         </group>
-        <group ref={hat} scale={0.95}>
+        <group ref={hat} scale={0.48}>
           <Hat k={avatar} />
         </group>
         {!hidden && (

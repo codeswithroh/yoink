@@ -133,7 +133,31 @@ if (st.status !== 'live') throw new Error('deal never arrived (crank tick should
 
 // ── play: each turn, open the first sealed box; second player yoinks once ──
 let yoinked = false;
+let swapped = false, bellWait = 0;
 while (st.status === 'live') {
+  // Last Call: every box open. First seat swaps, the rest keep; then the crank rings the bell.
+  if (st.opened >= st.seatCount) {
+    if (st.actor === 255) {
+      if (bellWait++ === 0) log('last call over, waiting for the crank to ring the bell…');
+      if (bellWait > 60) throw new Error('bell never rang');
+      await sleep(1000);
+      st = decode((await er.getAccountInfo(room)).data);
+      continue;
+    }
+    const actor = players.find((p) => mySeat(p) === st.actor);
+    const c = conns[players.indexOf(actor)];
+    const mine = st.owner.findIndex((o, b) => b < st.seatCount && o === st.actor);
+    const target = st.owner.findIndex((o, b) => b < st.seatCount && o !== st.actor && st.steals[b] < 2);
+    if (!swapped && target >= 0 && mine >= 0 && st.steals[mine] < 2) {
+      await send(c, [ix('yoink', [r(actor.publicKey, true), w(room)], [target])], [actor], `last call: seat ${st.actor} swaps for box ${target}`);
+      swapped = true;
+    } else {
+      await send(c, [ix('keep', [r(actor.publicKey, true), w(room)])], [actor], `last call: seat ${st.actor} keeps`);
+    }
+    await sleep(300);
+    st = decode((await er.getAccountInfo(room)).data);
+    continue;
+  }
   const actor = players.find((p) => mySeat(p) === st.actor);
   const c = conns[players.indexOf(actor)];
   const stealable = st.owner.findIndex((o, b) => b < st.seatCount && o !== 255 && o !== st.actor && st.steals[b] < 2 && st.forbidden !== b);

@@ -8,6 +8,7 @@ import { SEAT_COLORS, tally, useGame } from '../game/store';
 import { levelOf, titleOf, useProgress } from '../game/progress';
 import { useFx } from '../scene/fx';
 import { playClick, playReveal, playTimeout } from '../audio/sfx';
+import { Glyph } from './app/Glyph';
 
 /** What to do right now, in one line, always on screen during play. */
 export function Coach() {
@@ -47,13 +48,13 @@ export function Coach() {
     <div className="coach" key={`c${room.ev.seq}`}>
       {sealed > 0 && (
         <span>
-          <i className="k">🎁</i> Tap a <b>numbered box</b> to open it
+          <i className="k"><Glyph v="🎁" /></i> Tap a <b>numbered box</b> to open it
         </span>
       )}
       {sealed > 0 && takeable.length > 0 && <em>or</em>}
       {takeable.length > 0 && (
         <span>
-          <i className="k red">🫳</i> tap a gift tagged <b className="red">YOINK</b> to steal it
+          <i className="k red"><Glyph v="🫳" /></i> tap a gift tagged <b className="red">YOINK</b> to steal it
         </span>
       )}
       <small>keys 1–{room.seatCount}</small>
@@ -98,7 +99,7 @@ export function Finale() {
   const step = Math.min(420, 2200 / rows.length);
   return (
     <div className="finale">
-      <div className="fn-bell">🔔</div>
+      <div className="fn-bell"><Glyph v="🔔" size={64} /></div>
       <div className="fn-title">The bell!</div>
       <ol className="fn-rows">
         {rows.map((r, i) => {
@@ -106,7 +107,7 @@ export function Finale() {
           return (
             <li key={r.s} className={`${top ? 'top' : ''} ${r.s === me ? 'me' : ''}`} style={{ ['--d' as string]: `${700 + i * step + (top ? 350 : 0)}ms`, ['--c' as string]: SEAT_COLORS[r.s % SEAT_COLORS.length] }}>
               <span className="fn-n">{rows.length - i}</span>
-              <span className="fn-name">{top ? '👑 ' : ''}{r.s === me ? 'You' : room.names[r.s]}</span>
+              <span className="fn-name">{top ? <><Glyph v="👑" />{' '}</> : ''}{r.s === me ? 'You' : room.names[r.s]}</span>
               <span className="fn-sym">{r.b >= 0 ? R.assetOf(room.asset[r.b]).symbol : ''}</span>
               <b>${r.v.toFixed(2)}</b>
             </li>
@@ -224,7 +225,7 @@ export function Predict() {
           <div className="predict-q">
             <span className="dot" style={{ background: color }} />
             <b>{room.names[room.actor]}</b> is up. Next box opened is worth…
-            {run > 1 && <span className="run">🔥 {run} in a row</span>}
+            {run > 1 && <span className="run"><Glyph v="🔥" /> {run} in a row</span>}
           </div>
           <div className="predict-btns">
             <button
@@ -235,7 +236,7 @@ export function Predict() {
                 setCall('boom');
               }}
             >
-              💥 $5 or more
+              <Glyph v="💥" /> $5 or more
             </button>
             <button
               className={`pb bust ${call === 'bust' ? 'on' : ''}`}
@@ -245,7 +246,7 @@ export function Predict() {
                 setCall('bust');
               }}
             >
-              🧊 Under $5
+              <Glyph v="🧊" /> Under $5
             </button>
           </div>
           <div className="predict-hint">{call ? 'Locked in. Watch the next box.' : 'Or tap a player to throw a snowball ❄️'}</div>
@@ -385,7 +386,7 @@ export function DailyCard() {
           )}
         </div>
         <div className="dc-streak">
-          <b>🔥 {streak}</b>
+          <b><Glyph v="🔥" /> {streak}</b>
           <small>day streak</small>
         </div>
       </div>
@@ -445,7 +446,7 @@ export function Rewards({ onAgain, children }: { onAgain: () => void; children?:
     <div className="rw">
       <div className={`rw-card ${won ? 'won' : ''}`}>
         <div className="rw-place">
-          <span className="rw-medal">{place === 1 ? '🥇' : place === 2 ? '🥈' : place === 3 ? '🥉' : `#${place}`}</span>
+          <span className="rw-medal">{place <= 3 ? <Glyph v={['🥇', '🥈', '🥉'][place - 1]} size={34} /> : `#${place}`}</span>
           <div>
             <div className="rw-head">{won ? 'Best gift at the table' : place === room.seatCount ? 'Last place. Rematch?' : `${place}${['th', 'st', 'nd', 'rd'][place] ?? 'th'} of ${room.seatCount}`}</div>
             <div className="rw-sub">
@@ -461,7 +462,7 @@ export function Rewards({ onAgain, children }: { onAgain: () => void; children?:
         <ol className="rw-table">
           {rows.map((r, i) => (
             <li key={r.s} className={r.s === me ? 'me' : ''} style={{ animationDelay: `${i * 70}ms` }}>
-              <span>{i === 0 ? '👑' : i + 1}</span>
+              <span>{i === 0 ? <Glyph v="👑" /> : i + 1}</span>
               <span>
                 <i className="dot" style={{ background: SEAT_COLORS[r.s % SEAT_COLORS.length] }} />
                 {r.s === me ? 'You' : room.names[r.s]}
@@ -503,14 +504,14 @@ export function Rewards({ onAgain, children }: { onAgain: () => void; children?:
               </div>
               <div className="rw-tile">
                 <small>Streak</small>
-                <b>🔥 {reward.streak}</b>
+                <b><Glyph v="🔥" /> {reward.streak}</b>
                 <span>{reward.streak === 1 ? 'day' : 'days'}</span>
               </div>
               {quest && (
                 <div className="rw-tile quest">
                   <small>{quest.done ? 'Quest done' : 'Quest'}</small>
                   <b>
-                    {quest.def.icon} {Math.min(quest.after, quest.def.target)}/{quest.def.target}
+                    <Glyph v={quest.def.icon} /> {Math.min(quest.after, quest.def.target)}/{quest.def.target}
                   </b>
                   <span>{quest.def.title}</span>
                   <div className="rw-qbar">
@@ -523,7 +524,7 @@ export function Rewards({ onAgain, children }: { onAgain: () => void; children?:
               <div className="rw-badges">
                 {reward.badges.map((b) => (
                   <span key={b.id}>
-                    {b.icon} {b.title}
+                    <Glyph v={b.icon} /> {b.title}
                   </span>
                 ))}
               </div>

@@ -6,6 +6,7 @@ import * as R from '../game/rules';
 import { EMOJI, SEAT_COLORS, startTicker, useGame } from '../game/store';
 import { initAudio, isMuted, setMuted } from '../audio/sfx';
 import { Coach, Floats, Keys, Predict, Rewards, Splat, TurnSplash, Finale, YoinkedSplash, DailyCard, LastCallSplash } from './PlayHud';
+import { Glyph } from './app/Glyph';
 
 const Scene = lazy(() => import('../scene/Scene'));
 
@@ -278,7 +279,7 @@ function Claim() {
   if (c?.phase === 'done')
     return (
       <div className="claimed">
-        <span className="claimed-icon">🪙</span>
+        <span className="claimed-icon"><img src={`/tokens/${(c.text.split(' ').pop() ?? 'sol').toLowerCase()}.png`} alt="" width={36} height={36} style={{ borderRadius: '50%' }} /></span>
         <div>
           <b>{c.text}</b>
           <small>minted to {short(chain.wallet)} on Solana devnet</small>
@@ -295,6 +296,30 @@ function Claim() {
       </button>
       {c?.phase === 'error' && <div className="chain-status bad">{c.text}</div>}
     </div>
+  );
+}
+
+/** Every transaction behind this game, each with an explorer link. */
+function Receipts() {
+  const txs = useGame((s) => s.chain?.txs);
+  if (!txs?.length) return null;
+  return (
+    <details className="receipts">
+      <summary>
+        On-chain receipts <span>{txs.length} transactions</span>
+      </summary>
+      <ol>
+        {txs.map((t) => (
+          <li key={t.sig}>
+            <b>{t.label}</b>
+            <span className={`rc-where ${t.where}`}>{t.where === 'tee' ? 'TEE rollup' : 'Solana'}</span>
+            <a href={t.where === 'tee' ? TEE_EXPLORER(t.sig) : `https://explorer.solana.com/tx/${t.sig}?cluster=devnet`} target="_blank" rel="noreferrer">
+              {short(t.sig)} ↗
+            </a>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 
@@ -328,6 +353,7 @@ function Results() {
         </div>
       )}
       {mode === 'chain' && <Claim />}
+      {mode === 'chain' && <Receipts />}
     </Rewards>
   );
 }
@@ -397,7 +423,7 @@ export default function Play() {
           }}
           aria-label="Mute"
         >
-          {muted ? '🔇' : '🔊'}
+          <Glyph v={muted ? '🔇' : '🔊'} />
         </button>
       </div>
       {mode !== 'idle' && <Leaderboard />}

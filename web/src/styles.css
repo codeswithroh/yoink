@@ -545,3 +545,13 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .fn-rows li.me { background: rgba(255,244,228,.16); }
 .fn-rows li.top { background: linear-gradient(90deg, rgba(255,193,69,.35), rgba(255,193,69,.12)); border-color: #ffc145; font-size: 19px; box-shadow: 0 10px 40px rgba(255,170,60,.35); }
 @keyframes fn-row { to { opacity: 1; transform: none; } }
+
+/* On-chain receipts */
+.receipts { margin-top: 10px; border: 1px solid rgba(255,244,228,.12); border-radius: 12px; background: rgba(255,244,228,.04); font: 500 13px 'Inter', sans-serif; color: #f3e6d6; }
+.receipts summary { cursor: pointer; padding: 10px 14px; font-weight: 700; list-style: none; display: flex; justify-content: space-between; }
+.receipts summary span { opacity: .6; font-weight: 500; }
+.receipts ol { margin: 0; padding: 0 14px 10px; list-style: none; max-height: 180px; overflow: auto; }
+.receipts li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 5px 0; border-top: 1px solid rgba(255,244,228,.07); }
+.receipts a { color: #ffc145; font-variant-numeric: tabular-nums; text-decoration: none; }
+.rc-where { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(153,69,255,.2); color: #d6b8ff; }
+.rc-where.devnet { background: rgba(20,241,149,.15); color: #7ff0c0; }

@@ -65,6 +65,8 @@ export interface ChainInfo {
   settled: boolean;
   /** Last transaction this browser sent on the rollup. */
   lastSig?: string;
+  /** Every transaction this browser sent for the current game, for the receipts list. */
+  txs?: { label: string; sig: string; where: 'tee' | 'devnet' }[];
   claim?: { phase: 'working' | 'done' | 'error'; text: string; sig?: string };
 }
 
@@ -317,7 +319,7 @@ export const useGame = create<GameState>((set, get) => {
   const send = async (label: string, build: () => Promise<string>, quiet = false) => {
     try {
       const sig = await build();
-      chainSet({ lastSig: sig });
+      set((s) => ({ chain: s.chain ? { ...s.chain, lastSig: sig, txs: [...(s.chain.txs ?? []), { label, sig, where: 'tee' as const }].slice(-40) } : s.chain }));
       return sig;
     } catch (e) {
       const { errorText } = await import('../chain/client');
@@ -638,7 +640,7 @@ export const useGame = create<GameState>((set, get) => {
         if (canSit(c, me)) {
           chainSet({ phase: 'joining' });
           const sig = await chain.sendEr([ixJoin(id, me.publicKey, get().name || 'Player', Math.floor(Math.random() * 8), false)]);
-          chainSet({ lastSig: sig });
+          chainSet({ lastSig: sig, txs: [{ label: 'Join table', sig, where: 'tee' }] });
           c = (await chain.room(id)) ?? c;
         }
         chainCtx.unsub = await chain.watch(id, onChainRoom);
@@ -704,7 +706,7 @@ export const useGame = create<GameState>((set, get) => {
         }
         const amount = Number(c.units[b]) / 1e8;
         const shown = amount >= 1000 ? amount.toLocaleString('en-US', { maximumFractionDigits: 0 }) : amount >= 1 ? amount.toFixed(2) : amount.toPrecision(3);
-        chainSet({ claim: { phase: 'done', text: `${shown} ${R.assetOf(c.asset[b]).symbol}`, sig } });
+        set((s) => ({ chain: s.chain ? { ...s.chain, claim: { phase: 'done', text: `${shown} ${R.assetOf(c.asset[b]).symbol}`, sig }, txs: [...(s.chain.txs ?? []), { label: 'Claim on Solana', sig, where: 'devnet' as const }] } : s.chain }));
         sfx.playClick();
       } catch (e) {
         chainSet({ claim: { phase: 'error', text: errorText(e) } });

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BOT_NAMES, SEAT_COLORS } from '../game/store';
 import * as Daily from '../game/daily';
+import { Glyph } from './app/Glyph';
 
 type Props = {
   daily: string | null;
@@ -129,7 +130,7 @@ export default function Gate({ daily, players, chainRoom, auto, error, leaving, 
               <ol>
                 {board.rows.slice(0, 3).map((r, i) => (
                   <li key={r.sig}>
-                    <span>{['🥇', '🥈', '🥉'][i]}</span>
+                    <span><Glyph v={['🥇', '🥈', '🥉'][i]} /></span>
                     {r.name}
                     <b>${(r.cents / 100).toFixed(2)}</b>
                   </li>

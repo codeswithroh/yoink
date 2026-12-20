@@ -27,6 +27,7 @@ No wallet, no install, works on a phone.
 - [Screenshots](#screenshots)
 - [How a round goes](#how-a-round-goes)
 - [For judges: 60-second check](#for-judges-60-second-check)
+- [What judges can check](#what-judges-can-check)
 - [Why this game](#why-this-game)
 - [How it uses MagicBlock](#how-it-uses-magicblock)
 - [Measured on devnet](#measured-on-devnet)
@@ -64,6 +65,19 @@ No wallet, no install, works on a phone.
 Want to see the privacy part? Try to read a table's `boxes` account on the rollup with any wallet. It returns `null` while the game runs. See [Privacy](#what-the-tee-is-for).
 
 ---
+
+## What judges can check
+
+| Check | Where |
+|---|---|
+| Play instantly, no wallet or popups | Burner wallet in the browser, sponsor pays claim fees |
+| Bots fill empty seats | A bot sits down after 20 s alone |
+| Box contents provably hidden | `boxes` account returns `null` on the rollup for every wallet |
+| Deal provably fair | Results card re-derives every box from the published VRF output against the commitment |
+| Explorer link for every step | Results card → **On-chain receipts**: join, picks, yoinks, Last Call, settle and claim, each linked |
+| Real assets at the end | Claim mints SPL tokens on Solana devnet |
+| Automated end-to-end test | `scripts/e2e.mjs` plays a full game on devnet and claims (about 34 s) |
+| Measured latency | [Measured on devnet](#measured-on-devnet) |
 
 ## Why this game
 

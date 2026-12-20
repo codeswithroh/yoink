@@ -1,12 +1,55 @@
+<div align="center">
+
+<img src="docs/yoink.gif" alt="A bot yoinks the player's gift at a 3D table" width="720">
+
 # YOINK
 
-**A gift swap where every gift is a live crypto price.** Open a sealed box or steal someone's gift. Prices move while you decide. Whoever holds the most value at the bell wins, and everyone keeps the tokens they end up with.
+**A gift swap where every gift is a live crypto token.**<br>
+Open a sealed box or steal someone's gift. Prices move while you decide. Keep the tokens you hold when the bell rings.
 
-**Play:** https://yoink-eta.vercel.app (no wallet, no install, works on a phone)
+[![Play](https://img.shields.io/badge/play-yoink--eta.vercel.app-ffc145?style=for-the-badge)](https://yoink-eta.vercel.app)
+[![Demo video](https://img.shields.io/badge/watch-2%20min%20demo-c8102e?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=Wev_tdFC41I)
 
-Built for Solana Blitz v11 ("Play the Market") on MagicBlock's Private Ephemeral Rollup, VRF, Hydra cranks and on-rollup price oracle. Solana devnet.
+[![Solana devnet](https://img.shields.io/badge/Solana-devnet-9945FF?logo=solana&logoColor=white)](https://explorer.solana.com/address/HpvQcQ2B9SFKpTLng9K6fJZAp4rvazdv1rnHLJBaNnsn?cluster=devnet)
+![MagicBlock](https://img.shields.io/badge/MagicBlock-TEE%20%C2%B7%20VRF%20%C2%B7%20cranks%20%C2%B7%20oracle-111)
+![Anchor](https://img.shields.io/badge/Anchor-1.0-blue)
+![React](https://img.shields.io/badge/React%2019-three.js-61dafb?logo=react&logoColor=black)
+![Tests](https://img.shields.io/badge/tests-11%20rust%20%C2%B7%205%20web-2ea44f)
+
+No wallet, no install, works on a phone.
+
+</div>
 
 ---
+
+## Contents
+
+- [Screenshots](#screenshots)
+- [How a round goes](#how-a-round-goes)
+- [For judges: 60-second check](#for-judges-60-second-check)
+- [Why this game](#why-this-game)
+- [How it uses MagicBlock](#how-it-uses-magicblock)
+- [Measured on devnet](#measured-on-devnet)
+- [Getting started](#getting-started)
+- [Sound](#sound) · [Limits](#limits) · [Credits](#credits)
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Landing page](docs/landing.jpg) | ![Opening screen](docs/gate.jpg) |
+| **Landing.** One button to a real table. | **Opening screen.** Your rivals and the three rules. |
+| ![Table](docs/table.jpg) | ![Last Call](docs/last-call.jpg) |
+| **Your turn.** Gifts tagged YOINK can be stolen. | **Last Call.** One final swap each. |
+| ![The bell](docs/bell.jpg) | ![Results](docs/results.jpg) |
+| **The bell.** Final values revealed, last place first. | **Results.** Fair-deal check, XP and the claim. |
+
+## How a round goes
+
+1. **Sit down.** 2 to 8 seats. Each seat adds about $5 of sealed gifts to the pile.
+2. **Open or yoink.** On your turn, open a sealed box or take a gift someone already opened. Whoever you rob goes next and can't take it straight back. A gift locks after 2 yoinks.
+3. **Last Call.** Once every box is open, each player in turn order gets one final swap, or keeps.
+4. **The bell.** Prices lock, the highest value wins, and everyone mints the gift they hold as SPL tokens.
 
 ## For judges: 60-second check
 
@@ -55,6 +98,23 @@ One table a day that everyone plays: the same five boxes, the same four rivals a
 | **Oracle on the rollup** | Gift values come from the Pyth Lazer feeds MagicBlock keeps on the rollup. The program rejects prices older than 10 minutes. | `oracle.rs` |
 | **Commit + undelegate** | `settle` commits the finished room to Solana. `claim` reads the committed result and mints the gift as SPL tokens, once per seat per game. | `settle`, `claim`, `process_undelegation` |
 
+```mermaid
+flowchart LR
+  P[Browser<br/>burner wallet] -- join · pick · yoink · keep --> ER
+  subgraph ER[MagicBlock Private Ephemeral Rollup · TEE]
+    R[room PDA<br/>public state]
+    B[boxes PDA<br/>permission: no members]
+    O[oracle feeds]
+  end
+  V[MagicBlock VRF] -- callback_deal --> R
+  V -- fills --> B
+  C[Hydra crank<br/>tick every 20 slots] -- unwrap · timeouts · bell --> R
+  O -- prices --> R
+  R -- settle: commit + undelegate --> L1[(Solana devnet)]
+  L1 -- claim: mint SPL --> P
+  S[Sponsor wallet] -. pays rent .-> L1
+```
+
 ### What the TEE is for
 
 Three attacks a public chain would allow, and what stops each one:
@@ -81,7 +141,9 @@ Program: [`HpvQcQ2B9SFKpTLng9K6fJZAp4rvazdv1rnHLJBaNnsn`](https://explorer.solan
 
 ---
 
-## Repo
+## Getting started
+
+### Repo layout
 
 ```
 programs/yoink/      Anchor program (rooms, deal, pick/unwrap, yoink, tick, settle, claim)

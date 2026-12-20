@@ -43,7 +43,9 @@ export async function pickRoom(): Promise<number> {
     if (!r) return -1;
     if (r.seats.slice(0, r.seatCount).some((k) => k.toBase58() === me) && r.status !== 'ended') return 100; // rejoin my game
     if (r.status === 'lobby' && r.seatCount < 8) return 10 + r.seatCount;
-    if (r.status === 'ended' && now > r.endedTs + 12_000) return 5;
+    // A finished table is free once it's committed to Solana. One that never committed may be stuck on the
+    // rollup, so it's the last resort.
+    if (r.status === 'ended' && now > r.endedTs + 12_000) return r.settled ? 6 : 2;
     return -1;
   };
   let best = -1;

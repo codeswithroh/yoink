@@ -1,5 +1,6 @@
 import { useGame } from '../../game/store';
 import { PROGRAM_ID } from '../../chain/config';
+import { Glyph } from './Glyph';
 
 const STEPS = [
   { icon: '🎲', t: 'VRF picks the boxes', d: 'MagicBlock VRF returns randomness. Nobody, us included, chooses which token goes in which box.', tag: 'deal' },
@@ -21,7 +22,7 @@ export default function Fairness() {
         <ol className="fair-line">
           {STEPS.map((s, i) => (
             <li key={s.t} style={{ animationDelay: `${i * 80}ms` }}>
-              <span className="fl-ic">{s.icon}</span>
+              <span className="fl-ic"><Glyph v={s.icon} /></span>
               <div>
                 <b>{s.t}</b>
                 <p>{s.d}</p>

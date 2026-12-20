@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BADGES, LEVEL_TITLES, levelOf, questsFor, useProgress, xpForLevel } from '../../game/progress';
 import { Ring } from './ui';
+import { Glyph } from './Glyph';
 
 function untilMidnight() {
   const d = new Date();
@@ -45,7 +46,7 @@ export default function Quests() {
         return (
           <div key={d.id} className={`ac span-4 quest-card${ready ? ' ready' : ''}${claimed ? ' claimed' : ''}`}>
             <Ring value={v / d.target} size={96} stroke={9} color={claimed ? '#1f9d63' : 'var(--a-red)'}>
-              <span className="qc-ic">{claimed ? '✓' : d.icon}</span>
+              <span className="qc-ic"><Glyph v={claimed ? '✓' : d.icon} /></span>
             </Ring>
             <b>{d.title}</b>
             <small>
@@ -74,7 +75,7 @@ export default function Quests() {
             const on = !!p.badges[b.id];
             return (
               <div key={b.id} className={`badge${on ? ' on' : ''}`} data-tip={on ? `Unlocked ${new Date(p.badges[b.id]).toLocaleDateString()}` : `How: ${b.hint}`}>
-                <span>{b.icon}</span>
+                <span><Glyph v={b.icon} /></span>
                 <b>{b.title}</b>
                 <small>{b.hint}</small>
               </div>

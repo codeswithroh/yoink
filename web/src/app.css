@@ -579,3 +579,4 @@
 .db-streak b { display: block; font-family: 'Fraunces', serif; font-size: 52px; line-height: 1; color: #ffd166; }
 .db-streak small { font-size: 12px; opacity: .7; }
 @media (max-width: 900px) { .daily-band { grid-template-columns: 1fr; } .db-streak { position: absolute; top: 22px; right: 22px; } .db-streak b { font-size: 34px; } .daily-band h2 { font-size: 24px; padding-right: 70px; } }
+.coin-img { display: inline-block; border-radius: 50%; object-fit: cover; flex: none; background: #fff; }

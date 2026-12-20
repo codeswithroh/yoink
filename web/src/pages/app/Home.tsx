@@ -7,6 +7,7 @@ import { Avatar, Coin, CountUp, Empty, Ring, Skel, Spark, ago, fmtUsd } from './
 import { delta, summary, weekDots } from './data';
 import { useEffect, useState } from 'react';
 import * as Daily from '../../game/daily';
+import { Glyph } from './Glyph';
 
 function DailyBand() {
   const nav = useNavigate();
@@ -62,7 +63,7 @@ function DailyBand() {
       </div>
       <div className="db-streak">
         <b>{streak}</b>
-        <small>day streak 🔥</small>
+        <small>day streak <Glyph v="🔥" /></small>
       </div>
     </div>
   );
@@ -101,14 +102,14 @@ function UpNext() {
           {state === 'live' ? 'Live now' : state === 'filling' ? (secs ? `Starts in ${secs}s` : 'Waiting for players') : 'Up next'}
         </span>
         <span className="hc-chip ghost" data-tip="Boxes are sealed inside MagicBlock's TEE rollup">
-          🔒 TEE sealed · devnet
+          <Glyph v="🔒" /> TEE sealed · devnet
         </span>
       </div>
       <h2>{title}</h2>
       <div className="hc-meta">
-        <span>🎁 $5 of sealed gifts per seat</span>
-        <span>⏱ 15 s turns</span>
-        <span>👥 {seated}/8 seated</span>
+        <span><Glyph v="🎁" /> $5 of sealed gifts per seat</span>
+        <span><Glyph v="⏱" /> 15 s turns</span>
+        <span><Glyph v="👥" /> {seated}/8 seated</span>
       </div>
       <div className="hc-bottom">
         <div className="hc-seats">
@@ -127,7 +128,7 @@ function UpNext() {
         <div className="hc-btns">
           {state === 'live' && (
             <button className="a-btn glass" onClick={() => nav(`/play?room=${pick!.i}`)} data-tip="Watch without taking a seat">
-              👀 Watch
+              <Glyph v="👀" /> Watch
             </button>
           )}
           <button className="a-btn gold" onClick={() => nav('/play?room=auto')} data-tip="Take a seat at the best open table">
@@ -172,7 +173,7 @@ function LevelCard() {
       <div className="week-dots" data-tip={streak ? `Streak: ${streak} day${streak > 1 ? 's' : ''}` : 'Play today to start a streak'}>
         {dots.map((d, i) => (
           <span key={i} className={`${d.played ? 'on' : ''}${d.today ? ' today' : ''}${d.future ? ' future' : ''}`}>
-            <i>{d.played ? '🔥' : ''}</i>
+            <i>{d.played ? <Glyph v="🔥" /> : ''}</i>
             {d.label}
           </span>
         ))}
@@ -185,7 +186,7 @@ function Stat({ label, value, fmt, d, icon, spark, color, tip }: { label: string
   return (
     <div className="ac span-3 stat-card" data-tip={tip}>
       <div className="sc-top">
-        <span className="sc-ic">{icon}</span>
+        <span className="sc-ic"><Glyph v={icon} /></span>
         {d !== null && <span className={`delta ${d >= 0 ? 'up' : 'down'}`}>{`${d >= 0 ? '+' : ''}${Math.round(d * 100)}%`}</span>}
       </div>
       <b className="sc-num">
@@ -217,7 +218,7 @@ function Quests() {
           const claimed = q.claimed.includes(d.id);
           return (
             <li key={d.id} className={claimed ? 'claimed' : ready ? 'ready' : ''}>
-              <span className="q-check">{claimed ? '✓' : d.icon}</span>
+              <span className="q-check"><Glyph v={claimed ? '✓' : d.icon} /></span>
               <div className="q-body">
                 <span>{d.title}</span>
                 <i className="q-bar">
@@ -298,7 +299,7 @@ function LeagueMini() {
       <ol className="league-mini">
         {rows.slice(0, 4).map((r, i) => (
           <li key={r.name} className={r.me ? 'me' : ''}>
-            <span className="lm-rank">{['🥇', '🥈', '🥉'][i] ?? i + 1}</span>
+            <span className="lm-rank">{i < 3 ? <Glyph v={['🥇', '🥈', '🥉'][i]} /> : i + 1}</span>
             <Avatar i={r.avatar} size={28} />
             <span className="lm-name">{r.me ? 'You' : r.name}</span>
             <b>{r.xp}</b>

@@ -1,6 +1,7 @@
 import { useGame } from '../../game/store';
 import { league, useProgress, weekEndsIn } from '../../game/progress';
 import { Avatar, BarChart } from './ui';
+import { Glyph } from './Glyph';
 
 export default function League() {
   const p = useProgress();
@@ -48,7 +49,7 @@ export default function League() {
         <ol className="standings">
           {rows.map((r, i) => (
             <li key={r.name} className={r.me ? 'me' : ''} style={{ animationDelay: `${i * 35}ms` }}>
-              <span className="st-rank">{['🥇', '🥈', '🥉'][i] ?? i + 1}</span>
+              <span className="st-rank">{i < 3 ? <Glyph v={['🥇', '🥈', '🥉'][i]} /> : i + 1}</span>
               <Avatar i={r.avatar} size={34} />
               <b className="st-name">{r.me ? `${name || 'You'} (you)` : r.name}</b>
               <span className="st-bar">

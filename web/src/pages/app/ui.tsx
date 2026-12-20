@@ -1,6 +1,7 @@
 // Small visual building blocks for the dashboard: avatars, charts, skeletons, count-ups.
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import * as R from '../../game/rules';
+import { Glyph } from './Glyph';
 
 export const fmtUsd = (v: number, d = 2) => `$${v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
 export function fmtPrice(v: number) {
@@ -148,8 +149,14 @@ export function Avatar({ i = 0, size = 40, mood = 'happy', ring }: { i?: number;
   );
 }
 
+/** Official token logo (public/tokens), with the coloured letter disc as a fallback. */
 export function Coin({ symbol, size = 30 }: { symbol: string; size?: number }) {
   const a = R.ASSETS.find((x) => x.symbol === symbol) ?? R.ASSETS[0];
+  const [broken, setBroken] = useState(false);
+  if (!broken)
+    return (
+      <img className="coin coin-img" src={`/tokens/${symbol.toLowerCase()}.png`} alt={symbol} width={size} height={size} style={{ width: size, height: size, boxShadow: `0 0 0 2px ${a.color}33` }} onError={() => setBroken(true)} />
+    );
   return (
     <span className="coin" style={{ width: size, height: size, background: `radial-gradient(circle at 35% 30%, #fff8 0, transparent 45%), ${a.color}`, fontSize: size * (symbol.length > 4 ? 0.24 : 0.3) }}>
       {symbol}
@@ -359,7 +366,7 @@ export function Heat({ days, weeks = 12 }: { days: Record<string, number>; weeks
 export function Empty({ icon, title, text, action }: { icon: string; title: string; text: string; action?: ReactNode }) {
   return (
     <div className="a-empty">
-      <span>{icon}</span>
+      <span><Glyph v={icon} /></span>
       <b>{title}</b>
       <p>{text}</p>
       {action}

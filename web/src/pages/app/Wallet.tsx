@@ -4,6 +4,7 @@ import * as R from '../../game/rules';
 import { useGame } from '../../game/store';
 import { useMyGifts } from '../../chain/useRooms';
 import { Coin, CountUp, Donut, Empty, Skel, fmtUsd } from './ui';
+import { Glyph } from './Glyph';
 
 export default function Wallet() {
   const w = useMyGifts();
@@ -30,7 +31,7 @@ export default function Wallet() {
         <div className="wh-row">
           {w ? (
             <button className="addr" onClick={copy} data-tip={copied ? 'Copied' : 'Copy address'}>
-              {w.wallet.slice(0, 6)}…{w.wallet.slice(-6)} <span>{copied ? '✓' : '⧉'}</span>
+              {w.wallet.slice(0, 6)}…{w.wallet.slice(-6)} <span><Glyph v={copied ? '✓' : '⧉'} /></span>
             </button>
           ) : (
             <Skel w={180} h={34} r={99} style={{ opacity: 0.4 }} />

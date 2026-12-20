@@ -5,6 +5,7 @@ import { levelOf, liveStreak, questsFor, titleOf, useProgress } from '../../game
 import * as sfx from '../../audio/sfx';
 import { Avatar, CardSkel, Skel, ago } from './ui';
 import '../../app.css';
+import { Glyph } from './Glyph';
 
 const load = {
   home: () => import('./Home'),
@@ -122,7 +123,7 @@ function Palette({ onClose }: { onClose: () => void }) {
         <ul>
           {list.map((it, i) => (
             <li key={it.label} className={i === sel ? 'on' : ''} onPointerEnter={() => setSel(i)} onClick={() => go(i)}>
-              <span className="pal-ic">{it.icon}</span>
+              <span className="pal-ic"><Glyph v={it.icon} /></span>
               {it.label}
               <small>{it.hint}</small>
             </li>
@@ -171,7 +172,7 @@ function Bell() {
           {notes.length === 0 && <div className="muted small">Level-ups, quests and new stickers show up here.</div>}
           {notes.slice(0, 8).map((n) => (
             <div key={n.id} className="note">
-              <span>{n.icon}</span>
+              <span><Glyph v={n.icon} /></span>
               <div>
                 {n.text}
                 <small>{ago(n.t)}</small>
@@ -221,7 +222,7 @@ export default function AppShell() {
 
   const link = (n: NavItem) => (
     <NavLink key={n.k} to={n.to} end={n.to === '/app'} className="side-link" title={n.tip} onPointerEnter={() => void load[n.k]()}>
-      <span className="side-ic">{n.icon}</span>
+      <span className="side-ic"><Glyph v={n.icon} /></span>
       <span className="side-lab">{n.label}</span>
       {n.k === 'quests' && claimable > 0 && <i className="side-badge">{claimable}</i>}
     </NavLink>
@@ -231,7 +232,7 @@ export default function AppShell() {
     <div className={`app${drawer ? ' drawer-open' : ''}`}>
       <aside className="a-side">
         <Link to="/" className="a-logo">
-          <span className="a-logo-mark">🎁</span>
+          <span className="a-logo-mark"><Glyph v="🎁" /></span>
           <span>
             Yoink<em>!</em>
           </span>
@@ -281,7 +282,7 @@ export default function AppShell() {
               <kbd>⌘K</kbd>
             </button>
             <span className={`streak${streak ? ' on' : ''}`} data-tip={streak ? `${streak}-day streak: +${Math.min(streak - 1, 6) * 5}% XP. Play today to keep it.` : 'Play a game to start a streak'}>
-              🔥 {streak}
+              <Glyph v="🔥" /> {streak}
             </span>
             <Bell />
             <button className="a-btn red" onClick={() => nav('/play?room=auto')} data-tip="Drop into the best open table">

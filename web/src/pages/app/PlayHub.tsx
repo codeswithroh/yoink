@@ -4,6 +4,7 @@ import { useChainRooms } from '../../chain/useRooms';
 import { useGame } from '../../game/store';
 import { useProgress } from '../../game/progress';
 import { Avatar, Skel } from './ui';
+import { Glyph } from './Glyph';
 
 const STATUS = {
   lobby: { label: 'Open', cls: 'green-soft' },
@@ -103,7 +104,7 @@ function Practice() {
           <div className="pr-pile">
             {Array.from({ length: n }, (_, k) => (
               <i key={k} style={{ ['--k' as string]: k }}>
-                🎁
+                <Glyph v="🎁" size={28} />
               </i>
             ))}
           </div>
@@ -144,7 +145,7 @@ function HowTo() {
       <ol className="howto">
         {STEPS.map((s, i) => (
           <li key={s.t} style={{ animationDelay: `${i * 60}ms` }}>
-            <span className="st-ic">{s.icon}</span>
+            <span className="st-ic"><Glyph v={s.icon} /></span>
             <div>
               <b>{s.t}</b>
               <small>{s.d}</small>
@@ -162,7 +163,7 @@ export default function PlayHub() {
     <div className="a-grid">
       <div className="ac span-12 quick">
         <div>
-          <span className="chip glass">⚡ fastest way in</span>
+          <span className="chip glass"><Glyph v="⚡" /> fastest way in</span>
           <h2>Quick play on chain</h2>
           <p>We seat you at the fullest open table. If you’re alone, a bot joins so the game still starts. Free devnet money, real VRF deal, real token at the end.</p>
         </div>

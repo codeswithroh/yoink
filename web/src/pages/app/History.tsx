@@ -4,6 +4,7 @@ import * as R from '../../game/rules';
 import { useProgress } from '../../game/progress';
 import { BarChart, Coin, Empty, Heat, Radar, fmtUsd } from './ui';
 import { STYLE_AXES, perDay, playstyle, summary } from './data';
+import { Glyph } from './Glyph';
 
 const STYLE_NAME = ['The Thief', 'The Closer', 'The Degen', 'The Untouchable', 'The Socialite'];
 
@@ -120,7 +121,7 @@ export default function History() {
                       {R.TIER_LABEL[g.tier]}
                     </span>
                   </td>
-                  <td>{g.won ? <span className="chip gold-soft xs">🏆 1st</span> : `${g.rank} of ${g.players}`}</td>
+                  <td>{g.won ? <span className="chip gold-soft xs"><Glyph v="🏆" /> 1st</span> : `${g.rank} of ${g.players}`}</td>
                   <td>
                     {g.yoinks} made · {g.yoinked} lost
                   </td>
